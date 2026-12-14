@@ -17,14 +17,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.pizzeriaapp.datos.modelo.ResumenPizzeria
 import com.example.pizzeriaapp.ui.theme.gradientePrincipal
 import com.example.pizzeriaapp.ui.theme.gradienteVentas
 import java.text.NumberFormat
 import java.util.Locale
-import androidx.compose.foundation.layout.*
-import androidx.compose.ui.unit.Dp
 
 @Composable
 fun InicioScreen(

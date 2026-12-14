@@ -14,11 +14,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.pizzeriaapp.datos.modelo.Repartidor
 
+/**
+ * Equipo de reparto.
+ *
+ * @param panelSuperior contenido que se muestra al inicio de la lista;
+ * la Activity lo usa para el panel de seguimiento de entregas.
+ */
 @Composable
 fun RepartidoresScreen(
     repartidores: List<Repartidor>,
     asignaciones: Map<Int, String>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    panelSuperior: @Composable () -> Unit = {}
 ) {
 
     var soloDisponibles by rememberSaveable {
@@ -41,6 +48,10 @@ fun RepartidoresScreen(
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+
+        item {
+            panelSuperior()
+        }
 
         item {
 

@@ -12,8 +12,43 @@ import com.example.pizzeriaapp.datos.servicio.RepartidorService
 import com.example.pizzeriaapp.utilidades.Validaciones
 import java.time.LocalDate
 import com.example.pizzeriaapp.datos.utils.ConfiguracionInventario
+import com.example.pizzeriaapp.datos.modelo.Comuna
+import com.example.pizzeriaapp.datos.persistencia.AlmacenEventos
+import com.example.pizzeriaapp.datos.persistencia.EventoPizzeria
+import com.example.pizzeriaapp.datos.persistencia.ObservadorRepositorio
+import com.example.pizzeriaapp.datos.persistencia.ErrorPersistencia
+import com.example.pizzeriaapp.datos.persistencia.ResultadoRestauracion
+import com.example.pizzeriaapp.datos.persistencia.aDatosRegistro
+import com.example.pizzeriaapp.datos.persistencia.recrearPedido
+import java.util.concurrent.CopyOnWriteArrayList
 
-class PizzeriaRepository {
+/**
+ * Punto central de acceso a los datos de la pizzería.
+ *
+ * Desde la semana 8 el repositorio es compartido por todas las Activities,
+ * el servicio de seguimiento, el Content Provider y el Broadcast Receiver.
+ *
+ * @param almacenEventos almacén opcional donde se guarda cada operación
+ * exitosa. Con él, [restaurar] reconstruye el estado al reiniciar la app.
+ * Sin almacén (valor por defecto) el repositorio funciona solo en memoria,
+ * igual que en las semanas anteriores.
+ */
+class PizzeriaRepository(
+    private val almacenEventos: AlmacenEventos? = null
+) : RepositorioPizzeria {
+
+    private val observadores =
+        CopyOnWriteArrayList<ObservadorRepositorio>()
+
+    /** Evita volver a guardar eventos mientras se restauran. */
+    private var restaurando = false
+
+    /**
+     * Eventos aplicados y guardados, en orden. Si un evento nuevo no se
+     * puede guardar, el estado se reconstruye con esta lista para que lo
+     * que hay en memoria coincida siempre con lo guardado.
+     */
+    private val historial = mutableListOf<EventoPizzeria>()
 
     private val clientes =
         linkedMapOf<String, Cliente>()
@@ -57,13 +92,17 @@ class PizzeriaRepository {
         )
     )
 
-    private val inventarioService = InventarioService(
+    private var inventarioService = crearInventarioService()
+
+    private var pedidoService = PedidoService()
+
+    private var repartidorService = crearRepartidorService()
+
+    private fun crearInventarioService() = InventarioService(
         ConfiguracionInventario.obtenerStockInicial()
     )
 
-    private val pedidoService = PedidoService()
-
-    private val repartidorService = RepartidorService(
+    private fun crearRepartidorService() = RepartidorService(
         listOf(
             Repartidor(
                 nombre = "Carlos Palacios",
@@ -86,7 +125,7 @@ class PizzeriaRepository {
     // Gestión de clientes
 
     @Synchronized
-    fun registrarCliente(cliente: Cliente): Cliente {
+    override fun registrarCliente(cliente: Cliente): Cliente {
 
         val existente = clientes[cliente.correo]
 
@@ -103,16 +142,26 @@ class PizzeriaRepository {
 
         clientes[cliente.correo] = cliente
 
+        notificarCambio(
+            EventoPizzeria.ClienteRegistrado(
+                nombre = cliente.nombre,
+                contacto = cliente.contacto,
+                direccion = cliente.direccion,
+                correo = cliente.correo,
+                comuna = cliente.comuna.name
+            )
+        )
+
         return cliente
     }
 
     @Synchronized
-    fun obtenerClientes(): List<Cliente> {
+    override fun obtenerClientes(): List<Cliente> {
         return clientes.values.toList()
     }
 
     @Synchronized
-    fun buscarClientePorCorreo(correo: String): Cliente? {
+    override fun buscarClientePorCorreo(correo: String): Cliente? {
 
         val correoNormalizado =
             Validaciones.normalizarCorreo(correo)
@@ -122,13 +171,13 @@ class PizzeriaRepository {
 
     // Gestión del catálogo
 
-    fun obtenerProductos(): List<Producto> {
+    override fun obtenerProductos(): List<Producto> {
         return productos.toList()
     }
 
-    fun buscarProducto(
+    override fun buscarProducto(
         nombre: String,
-        categoria: String = "Pizza"
+        categoria: String
     ): Producto? {
 
         val nombreNormalizado =
@@ -152,13 +201,13 @@ class PizzeriaRepository {
     // Gestión de pedidos
 
     @Synchronized
-    fun crearPedido(
+    override fun crearPedido(
         correoCliente: String,
         productosSeleccionados: List<Producto>,
         cantidades: List<Int>,
-        fechaPedido: LocalDate = LocalDate.now(),
-        fechaInicioPromocion: LocalDate? = null,
-        fechaFinPromocion: LocalDate? = null
+        fechaPedido: LocalDate,
+        fechaInicioPromocion: LocalDate?,
+        fechaFinPromocion: LocalDate?
     ): Pedido {
 
         val cliente = requireNotNull(
@@ -188,7 +237,7 @@ class PizzeriaRepository {
     }
 
     @Synchronized
-    fun registrarPedido(borrador: Pedido): Pedido {
+    override fun registrarPedido(borrador: Pedido): Pedido {
 
         require(borrador.idPedido == null) {
             "El pedido ya está registrado."
@@ -237,8 +286,6 @@ class PizzeriaRepository {
         val registrado =
             pedidoService.registrarPedido(pedidoValidado)
 
-        borradoresRegistrados.add(borrador)
-
         if (stockSuficiente) {
 
             pedidosConStockReservado.add(
@@ -246,11 +293,16 @@ class PizzeriaRepository {
             )
         }
 
+        // Si no se puede guardar, se deshace y el borrador sigue disponible.
+        notificarCambio(pedidoValidado.aDatosRegistro())
+
+        borradoresRegistrados.add(borrador)
+
         return registrado
     }
 
     @Synchronized
-    fun combinarPedidos(
+    override fun combinarPedidos(
         primero: Pedido,
         segundo: Pedido
     ): Pedido {
@@ -282,20 +334,20 @@ class PizzeriaRepository {
     }
 
     @Synchronized
-    fun obtenerPedidos(): List<Pedido> {
+    override fun obtenerPedidos(): List<Pedido> {
         return pedidoService.obtenerPedidos()
     }
 
     @Synchronized
-    fun obtenerPedidosDelDia(
-        fecha: LocalDate = LocalDate.now()
+    override fun obtenerPedidosDelDia(
+        fecha: LocalDate
     ): List<Pedido> {
 
         return pedidoService.obtenerPedidosDelDia(fecha)
     }
 
     @Synchronized
-    fun buscarPedidoPorId(id: Int): Pedido? {
+    override fun buscarPedidoPorId(id: Int): Pedido? {
         return pedidoService.buscarPedidoPorId(id)
     }
 
@@ -309,17 +361,19 @@ class PizzeriaRepository {
     }
 
     @Synchronized
-    fun marcarPedidoListo(id: Int): Pedido {
+    override fun marcarPedidoListo(id: Int): Pedido {
 
         val pedido = obtenerPedidoObligatorio(id)
 
         pedido.cambiarEstado("Listo")
 
+        notificarCambio(EventoPizzeria.PedidoListo(id))
+
         return pedido
     }
 
     @Synchronized
-    fun cancelarPedido(id: Int): Pedido {
+    override fun cancelarPedido(id: Int): Pedido {
 
         val pedido = obtenerPedidoObligatorio(id)
 
@@ -337,18 +391,20 @@ class PizzeriaRepository {
 
         pedidosConStockReservado.remove(id)
 
+        notificarCambio(EventoPizzeria.PedidoCancelado(id))
+
         return pedido
     }
 
     // Gestión del inventario
 
     @Synchronized
-    fun obtenerInventario(): Map<String, Int> {
+    override fun obtenerInventario(): Map<String, Int> {
         return inventarioService.obtenerInventario()
     }
 
     @Synchronized
-    fun obtenerIngredientesFaltantes(
+    override fun obtenerIngredientesFaltantes(
         pedido: Pedido
     ): Map<String, Int> {
 
@@ -359,13 +415,13 @@ class PizzeriaRepository {
     // Gestión de repartidores
 
     @Synchronized
-    fun obtenerRepartidores(): List<Repartidor> {
+    override fun obtenerRepartidores(): List<Repartidor> {
 
         return repartidorService.obtenerRepartidores()
     }
 
     @Synchronized
-    fun obtenerZonasDeReparto(): List<String> {
+    override fun obtenerZonasDeReparto(): List<String> {
 
         return repartidorService
             .obtenerRepartidores()
@@ -376,7 +432,7 @@ class PizzeriaRepository {
     }
 
     @Synchronized
-    fun obtenerRepartidoresDisponibles(
+    override fun obtenerRepartidoresDisponibles(
         zona: String
     ): List<Repartidor> {
 
@@ -386,35 +442,43 @@ class PizzeriaRepository {
 
 
     @Synchronized
-    fun asignarRepartidor(
+    override fun asignarRepartidor(
         idPedido: Int,
         zona: String
     ): Repartidor? {
 
         val pedido = obtenerPedidoObligatorio(idPedido)
 
-        return repartidorService.asignarRepartidor(
+        val repartidor = repartidorService.asignarRepartidor(
             pedido,
             zona
         )
+
+        if (repartidor != null) {
+            notificarCambio(
+                EventoPizzeria.RepartidorAsignado(idPedido, zona)
+            )
+        }
+
+        return repartidor
     }
 
     @Synchronized
-    fun asignarRepartidor(
+    override fun asignarRepartidor(
         idPedido: Int
     ): Repartidor? {
 
         val pedido = obtenerPedidoObligatorio(idPedido)
 
-        return repartidorService.asignarRepartidor(
-            pedido,
+        return asignarRepartidor(
+            idPedido,
             pedido.cliente.comuna.nombre
         )
     }
 
 
     @Synchronized
-    fun obtenerRepartidorAsignado(
+    override fun obtenerRepartidorAsignado(
         idPedido: Int
     ): Repartidor? {
 
@@ -423,7 +487,7 @@ class PizzeriaRepository {
     }
 
     @Synchronized
-    fun finalizarEntrega(idPedido: Int): Pedido {
+    override fun finalizarEntrega(idPedido: Int): Pedido {
 
         val pedido = obtenerPedidoObligatorio(idPedido)
 
@@ -431,13 +495,15 @@ class PizzeriaRepository {
 
         pedidosConStockReservado.remove(idPedido)
 
+        notificarCambio(EventoPizzeria.EntregaFinalizada(idPedido))
+
         return pedido
     }
 
     // Resumen dinámico
 
     @Synchronized
-    fun obtenerResumen(): ResumenPizzeria {
+    override fun obtenerResumen(): ResumenPizzeria {
 
         val estados = pedidoService.obtenerResumenEstados()
 
@@ -451,5 +517,156 @@ class PizzeriaRepository {
             pedidosRechazados = estados["Rechazados"] ?: 0,
             totalVentas = pedidoService.calcularTotalVentas()
         )
+    }
+
+    // Persistencia y observadores (semana 8)
+
+    /**
+     * Registra un [observador] que recibe un aviso después de cada operación
+     * que modifica datos.
+     */
+    fun agregarObservador(observador: ObservadorRepositorio) {
+        observadores.addIfAbsent(observador)
+    }
+
+    /** Deja de avisar a [observador]. */
+    fun quitarObservador(observador: ObservadorRepositorio) {
+        observadores.remove(observador)
+    }
+
+    /**
+     * Vuelve a aplicar, en orden, los eventos guardados en el almacén para
+     * reconstruir el estado de la pizzería (clientes, pedidos, inventario y
+     * repartidores). Debe llamarse una sola vez, con el repositorio vacío.
+     *
+     * Los registros que no se pueden leer y los eventos que ya no se pueden
+     * aplicar no detienen la restauración, pero tampoco se pierden en
+     * silencio: quedan en el [ResultadoRestauracion] para avisar al usuario
+     * y siguen guardados en el almacén.
+     *
+     * @throws RuntimeException si el almacén no se puede leer. Quien llama
+     * decide qué hacer (la app trabaja sin guardar para no mezclar datos).
+     */
+    @Synchronized
+    fun restaurar(): ResultadoRestauracion {
+
+        val almacen = almacenEventos ?: return ResultadoRestauracion(0)
+
+        require(clientes.isEmpty() && pedidoService.obtenerPedidos().isEmpty()) {
+            "Solo se puede restaurar un repositorio vacío."
+        }
+
+        val lectura = almacen.leer()
+
+        val rechazados = aplicarEnOrden(lectura.eventos)
+
+        return ResultadoRestauracion(
+            aplicados = lectura.eventos.size - rechazados.size,
+            ilegibles = lectura.ilegibles,
+            rechazados = rechazados
+        )
+    }
+
+    /**
+     * Aplica [eventos] sin volver a guardarlos ni avisar a los observadores.
+     *
+     * @return descripción de los eventos que no se pudieron aplicar.
+     */
+    private fun aplicarEnOrden(eventos: List<EventoPizzeria>): List<String> {
+
+        val rechazados = mutableListOf<String>()
+
+        restaurando = true
+
+        try {
+
+            eventos.forEach { evento ->
+
+                try {
+                    aplicarEvento(evento)
+                } catch (e: RuntimeException) {
+                    rechazados.add("${evento.tipo}: ${e.message ?: e.javaClass.simpleName}")
+                }
+            }
+
+        } finally {
+            restaurando = false
+        }
+
+        return rechazados
+    }
+
+    private fun aplicarEvento(evento: EventoPizzeria) {
+
+        when (evento) {
+
+            is EventoPizzeria.ClienteRegistrado -> registrarCliente(
+                Cliente(
+                    nombre = evento.nombre,
+                    contacto = evento.contacto,
+                    direccion = evento.direccion,
+                    correo = evento.correo,
+                    comuna = Comuna.valueOf(evento.comuna)
+                )
+            )
+
+            is EventoPizzeria.PedidoRegistrado -> registrarPedido(recrearPedido(evento))
+
+            is EventoPizzeria.PedidoListo -> marcarPedidoListo(evento.idPedido)
+
+            is EventoPizzeria.PedidoCancelado -> cancelarPedido(evento.idPedido)
+
+            is EventoPizzeria.RepartidorAsignado -> asignarRepartidor(
+                evento.idPedido,
+                evento.zona
+            )
+
+            is EventoPizzeria.EntregaFinalizada -> finalizarEntrega(evento.idPedido)
+        }
+    }
+
+    /**
+     * Guarda el evento y avisa a los observadores.
+     *
+     * Primero se guarda: si el almacén falla, el cambio que ya se aplicó en
+     * memoria se deshace (se reconstruye el estado desde [historial]) y se
+     * lanza [ErrorPersistencia]. Así la memoria nunca queda con datos que
+     * no están guardados. Durante la restauración solo se anota en el
+     * historial, porque el evento ya está guardado.
+     */
+    private fun notificarCambio(evento: EventoPizzeria) {
+
+        if (restaurando) {
+            historial.add(evento)
+            return
+        }
+
+        try {
+            almacenEventos?.agregar(evento)
+        } catch (e: RuntimeException) {
+            reconstruirDesdeHistorial()
+            throw ErrorPersistencia(e)
+        }
+
+        historial.add(evento)
+
+        observadores.forEach { observador ->
+            observador.alCambiar(evento)
+        }
+    }
+
+    /** Vuelve al estado inicial y reaplica los eventos ya guardados. */
+    private fun reconstruirDesdeHistorial() {
+
+        val eventosGuardados = historial.toList()
+
+        historial.clear()
+        clientes.clear()
+        pedidosConStockReservado.clear()
+        inventarioService = crearInventarioService()
+        pedidoService = PedidoService()
+        repartidorService = crearRepartidorService()
+
+        aplicarEnOrden(eventosGuardados)
     }
 }

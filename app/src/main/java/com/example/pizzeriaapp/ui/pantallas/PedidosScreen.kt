@@ -12,13 +12,30 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.pizzeriaapp.datos.exportacion.ExportadorPedidos
 import com.example.pizzeriaapp.datos.modelo.Pedido
 import java.text.NumberFormat
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/**
+ * Lista de pedidos (semana 8, paso 2).
+ *
+ * Usa un [LazyColumn]: cada tarjeta muestra como título el nombre del
+ * cliente, como descripción breve el estado del pedido y botones para
+ * actualizarlo (marcar listo, asignar repartidor, finalizar) o cancelarlo.
+ * Además permite compartir el pedido con un intent implícito.
+ *
+ * @param progresoEntregas avance (0 a 1) de las entregas que sigue el servicio.
+ * @param filtroInicial estado con el que se abre la lista; llega como extra
+ * del intent explícito que abre la Activity.
+ * @param onCompartir comparte el pedido por mensaje (intent implícito ACTION_SEND).
+ * @param onEnviarCorreo envía el pedido por correo (intent implícito ACTION_SENDTO).
+ * @param onVerConfirmacion abre la confirmación del pedido (intent explícito).
+ */
 @Composable
 fun PedidosScreen(
     pedidos: List<Pedido>,
@@ -29,11 +46,16 @@ fun PedidosScreen(
     onAsignarRepartidor: (Int) -> Unit,
     onFinalizarEntrega: (Int) -> Unit,
     onNuevoPedido: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    progresoEntregas: Map<Int, Float> = emptyMap(),
+    filtroInicial: String = "Todos",
+    onCompartir: (Int) -> Unit = {},
+    onEnviarCorreo: (Int) -> Unit = {},
+    onVerConfirmacion: (Int) -> Unit = {}
 ) {
 
     var filtro by rememberSaveable {
-        mutableStateOf("Todos")
+        mutableStateOf(filtroInicial)
     }
 
     var pedidoCancelar by rememberSaveable {
@@ -65,7 +87,9 @@ fun PedidosScreen(
         .sortedByDescending { it.idPedido ?: 0 }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("lista_pedidos"),
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -187,6 +211,7 @@ fun PedidosScreen(
                     pedido = pedido,
                     repartidor = asignaciones[id],
                     cargando = cargando,
+                    progresoEntrega = progresoEntregas[id],
                     onMarcarListo = {
                         onMarcarListo(id)
                     },
@@ -198,7 +223,17 @@ fun PedidosScreen(
                     },
                     onFinalizar = {
                         pedidoFinalizar = id
-                    }
+                    },
+                    onCompartir = {
+                        onCompartir(id)
+                    },
+                    onEnviarCorreo = {
+                        onEnviarCorreo(id)
+                    },
+                    onVerConfirmacion = {
+                        onVerConfirmacion(id)
+                    },
+                    modifier = Modifier.testTag("pedido_$id")
                 )
             }
         }
@@ -233,7 +268,8 @@ fun PedidosScreen(
 
                         pedidoCancelar = null
                         onCancelar(id)
-                    }
+                    },
+                    modifier = Modifier.testTag("confirmar_cancelacion")
                 ) {
                     Text(
                         text = "Cancelar pedido",
@@ -327,15 +363,24 @@ fun PedidosScreen(
     }
 }
 
+/**
+ * Tarjeta de un pedido: título con el cliente, descripción del estado,
+ * detalle económico y botones para actualizar, cancelar o compartir.
+ */
 @Composable
 private fun TarjetaPedido(
     pedido: Pedido,
     repartidor: String?,
     cargando: Boolean,
+    progresoEntrega: Float?,
     onMarcarListo: () -> Unit,
     onCancelar: () -> Unit,
     onAsignar: () -> Unit,
-    onFinalizar: () -> Unit
+    onFinalizar: () -> Unit,
+    onCompartir: () -> Unit,
+    onEnviarCorreo: () -> Unit,
+    onVerConfirmacion: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
 
     var detalleExpandido by rememberSaveable {
@@ -353,7 +398,7 @@ private fun TarjetaPedido(
     }
 
     OutlinedCard(
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     ) {
 
         Column(
@@ -361,17 +406,31 @@ private fun TarjetaPedido(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
 
+            // Título: nombre del cliente.
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
 
-                Text(
-                    text = "Pedido #${pedido.idPedido}",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+
+                    Icon(
+                        Icons.Default.Person,
+                        contentDescription = null
+                    )
+
+                    Text(
+                        text = pedido.cliente.nombre,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.testTag("titulo_pedido")
+                    )
+                }
 
                 Text(
                     text = pedido.fechaPedido.format(formatoFecha),
@@ -379,21 +438,31 @@ private fun TarjetaPedido(
                 )
             }
 
+            Text(
+                text = "Pedido #${pedido.idPedido}",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            // Descripción breve: estado del pedido.
             EstadoPedido(pedido.estado)
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            Text(
+                text = ExportadorPedidos.descripcionEstado(pedido.estado),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.testTag("descripcion_estado")
+            )
 
-                Icon(
-                    Icons.Default.Person,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp)
+            if (progresoEntrega != null) {
+
+                LinearProgressIndicator(
+                    progress = { progresoEntrega.coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("progreso_entrega")
                 )
-
-                Text(pedido.cliente.nombre)
             }
+
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -650,6 +719,67 @@ private fun TarjetaPedido(
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
+            }
+
+            // Compartir (intents implícitos) y ver la confirmación (intent explícito).
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+
+                OutlinedButton(
+                    onClick = onCompartir,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("boton_compartir")
+                ) {
+
+                    Icon(
+                        Icons.Default.Share,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+
+                    Spacer(Modifier.width(4.dp))
+
+                    Text("Compartir")
+                }
+
+                OutlinedButton(
+                    onClick = onEnviarCorreo,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("boton_correo")
+                ) {
+
+                    Icon(
+                        Icons.Default.Email,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+
+                    Spacer(Modifier.width(4.dp))
+
+                    Text("Correo")
+                }
+            }
+
+            TextButton(
+                onClick = onVerConfirmacion,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("boton_ver_confirmacion")
+            ) {
+
+                Icon(
+                    Icons.Default.OpenInNew,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+
+                Spacer(Modifier.width(4.dp))
+
+                Text("Ver confirmación del pedido")
             }
         }
     }

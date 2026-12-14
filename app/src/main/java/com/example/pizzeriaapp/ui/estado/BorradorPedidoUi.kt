@@ -1,8 +1,9 @@
 package com.example.pizzeriaapp.ui.estado
 
-import com.example.pizzeriaapp.datos.modelo.Pedido
+import com.example.pizzeriaapp.datos.borradores.BorradorPedido
 
-data class BorradorPedidoUi(
-    val idTemporal: Int,
-    val pedido: Pedido
-)
+/**
+ * Borrador de pedido que muestran las pantallas. Es el mismo
+ * [BorradorPedido] del módulo datos, que se guarda en SQLite.
+ */
+typealias BorradorPedidoUi = BorradorPedido

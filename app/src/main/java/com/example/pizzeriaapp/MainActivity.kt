@@ -1,31 +1,73 @@
 package com.example.pizzeriaapp
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import com.example.pizzeriaapp.ui.PizzeriaApp
-import com.example.pizzeriaapp.ui.theme.PizzeriaAppTheme
-import androidx.activity.SystemBarStyle
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.runtime.Composable
+import androidx.core.content.ContextCompat
+import com.example.pizzeriaapp.actividades.ActividadPizzeria
+import com.example.pizzeriaapp.datos.seguimiento.SimuladorEntregas
+import com.example.pizzeriaapp.ui.estado.PizzeriaUiState
+import com.example.pizzeriaapp.ui.navegacion.Navegador
+import com.example.pizzeriaapp.ui.navegacion.Pantalla
+import com.example.pizzeriaapp.ui.pantallas.MenuPrincipalScreen
+import com.example.pizzeriaapp.viewmodel.MainViewModel
 
-class MainActivity : ComponentActivity() {
+/**
+ * Activity principal (lanzador de la app).
+ *
+ * Muestra el menú principal; cada botón abre otra Activity con un intent
+ * explícito. En Android 13 o superior pide el permiso de notificaciones,
+ * que necesitan el servicio de entregas y el receptor de Wi-Fi.
+ */
+class MainActivity : ActividadPizzeria<MainViewModel>() {
+
+    override val viewModel: MainViewModel by viewModels()
+
+    override val pantalla = Pantalla.INICIO
+
+    override val muestraVolver = false
+
+    private val solicitudNotificaciones = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* Si se rechaza, la app funciona igual pero sin avisos. */ }
 
     override fun onCreate(savedInstanceState: Bundle?) {
 
         super.onCreate(savedInstanceState)
 
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(
-                android.graphics.Color.TRANSPARENT
-            )
-        )
+        pedirPermisoNotificaciones()
+    }
 
-        setContent {
+    @Composable
+    override fun BoxScope.Contenido(estado: PizzeriaUiState) {
 
-            PizzeriaAppTheme {
-
-                PizzeriaApp()
+        MenuPrincipalScreen(
+            resumen = estado.resumen,
+            pedidosEnCamino = estado.pedidos.count {
+                it.estado == SimuladorEntregas.ESTADO_EN_CAMINO
+            },
+            onAbrir = { destino ->
+                startActivity(Navegador.intentPara(this@MainActivity, destino))
             }
+        )
+    }
+
+    private fun pedirPermisoNotificaciones() {
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+
+        val concedido = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (!concedido) {
+            solicitudNotificaciones.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 }

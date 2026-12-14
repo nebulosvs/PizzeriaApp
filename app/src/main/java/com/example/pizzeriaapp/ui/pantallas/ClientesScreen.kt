@@ -2,8 +2,8 @@ package com.example.pizzeriaapp.ui.pantallas
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -160,15 +161,17 @@ fun ClientesScreen(
                     },
                     singleLine = true,
                     enabled = !cargando,
-                    isError = intentoRegistro && !nombreValido,
+                    isError = (intentoRegistro || nombre.isNotEmpty()) && !nombreValido,
                     supportingText = {
 
-                        if (intentoRegistro && !nombreValido) {
+                        if ((intentoRegistro || nombre.isNotEmpty()) && !nombreValido) {
 
                             Text("Ingresa el nombre del cliente.")
                         }
                     },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("campo_nombre_cliente")
                 )
 
                 // Correo electrónico
@@ -192,15 +195,17 @@ fun ClientesScreen(
                     ),
                     singleLine = true,
                     enabled = !cargando,
-                    isError = intentoRegistro && !correoValido,
+                    isError = (intentoRegistro || correo.isNotEmpty()) && !correoValido,
                     supportingText = {
 
-                        if (intentoRegistro && !correoValido) {
+                        if ((intentoRegistro || correo.isNotEmpty()) && !correoValido) {
 
                             Text("Ingresa un correo electrónico válido.")
                         }
                     },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("campo_correo_cliente")
                 )
 
                 // Teléfono
@@ -227,10 +232,10 @@ fun ClientesScreen(
                     ),
                     singleLine = true,
                     enabled = !cargando,
-                    isError = intentoRegistro && !telefonoValido,
+                    isError = (intentoRegistro || telefono.isNotEmpty()) && !telefonoValido,
                     supportingText = {
 
-                        if (intentoRegistro && !telefonoValido) {
+                        if ((intentoRegistro || telefono.isNotEmpty()) && !telefonoValido) {
 
                             Text("Ingresa un número de teléfono válido.")
                         }
@@ -259,10 +264,10 @@ fun ClientesScreen(
                     },
                     singleLine = true,
                     enabled = !cargando,
-                    isError = intentoRegistro && !direccionValida,
+                    isError = (intentoRegistro || direccion.isNotEmpty()) && !direccionValida,
                     supportingText = {
 
-                        if (intentoRegistro && !direccionValida) {
+                        if ((intentoRegistro || direccion.isNotEmpty()) && !direccionValida) {
 
                             Text("Ingresa la dirección del cliente.")
                         }
@@ -382,7 +387,9 @@ fun ClientesScreen(
                         }
                     },
                     enabled = !cargando && !registroPendiente,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("boton_registrar_cliente")
                 ) {
 
                     Icon(

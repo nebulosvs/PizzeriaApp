@@ -2,7 +2,36 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- ===== Permisos propios del Content Provider ===== -->
+
+    <!-- Lectura de pedidos: nivel "dangerous", la otra app debe pedirlo y el usuario aceptarlo. -->
+    <permission
+        android:name="com.example.pizzeriaapp.permission.LEER_PEDIDOS"
+        android:description="@string/permiso_leer_pedidos_descripcion"
+        android:label="@string/permiso_leer_pedidos_etiqueta"
+        android:protectionLevel="dangerous" />
+
+    <!-- Escritura: nivel "signature", solo apps firmadas con la misma clave. -->
+    <permission
+        android:name="com.example.pizzeriaapp.permission.ESCRIBIR_PEDIDOS"
+        android:description="@string/permiso_escribir_pedidos_descripcion"
+        android:label="@string/permiso_escribir_pedidos_etiqueta"
+        android:protectionLevel="signature" />
+
+    <!-- ===== Permisos que usa la app ===== -->
+
+    <!-- Notificaciones (Android 13+): pedido en camino, entregado y sincronización. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Servicio en primer plano de tipo dataSync (seguimiento de entregas). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+
+    <!-- Saber cuándo se conecta el Wi-Fi para sincronizar pedidos. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <application
+        android:name=".PizzeriaApplication"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -11,10 +40,14 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.PizzeriaApp">
+
+        <!-- ===== Activities (navegación con intents explícitos) ===== -->
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:label="@string/app_name"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.PizzeriaApp"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -23,6 +56,111 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".actividades.PedidosActivity"
+            android:exported="false"
+            android:label="@string/titulo_pedidos"
+            android:parentActivityName=".MainActivity" />
+
+        <activity
+            android:name=".actividades.NuevoPedidoActivity"
+            android:exported="false"
+            android:label="@string/titulo_nuevo_pedido"
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".actividades.ClientesActivity"
+            android:exported="false"
+            android:label="@string/titulo_clientes"
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".actividades.RepartidoresActivity"
+            android:exported="false"
+            android:label="@string/titulo_repartidores"
+            android:parentActivityName=".MainActivity" />
+
+        <activity
+            android:name=".actividades.ProductosActivity"
+            android:exported="false"
+            android:label="@string/titulo_productos"
+            android:parentActivityName=".MainActivity" />
+
+        <activity
+            android:name=".actividades.InventarioActivity"
+            android:exported="false"
+            android:label="@string/titulo_inventario"
+            android:parentActivityName=".MainActivity" />
+
+        <activity
+            android:name=".actividades.ResumenActivity"
+            android:exported="false"
+            android:label="@string/titulo_resumen"
+            android:parentActivityName=".MainActivity" />
+
+        <!-- Confirmación de pedido: se abre desde enlaces externos (intent filter). -->
+        <activity
+            android:name=".actividades.ConfirmacionPedidoActivity"
+            android:exported="true"
+            android:label="@string/titulo_confirmacion"
+            android:launchMode="singleTop"
+            android:parentActivityName=".MainActivity">
+
+            <!-- pizzeriaapp://pedido/{id} -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="pedido"
+                    android:scheme="pizzeriaapp" />
+            </intent-filter>
+
+            <!-- https://pizzeria.example.com/pedido/{id} (también http) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="pizzeria.example.com" />
+                <data android:pathPrefix="/pedido/" />
+            </intent-filter>
+        </activity>
+
+        <!-- ===== Servicio en segundo plano ===== -->
+
+        <service
+            android:name=".servicio.SeguimientoPedidosService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- ===== Content Provider que comparte pedidos ===== -->
+
+        <provider
+            android:name=".proveedor.PedidosProvider"
+            android:authorities="com.example.pizzeriaapp.pedidos"
+            android:exported="true"
+            android:readPermission="com.example.pizzeriaapp.permission.LEER_PEDIDOS"
+            android:writePermission="com.example.pizzeriaapp.permission.ESCRIBIR_PEDIDOS" />
+
+        <!-- ===== Broadcast Receiver: sincronizar al conectar Wi-Fi ===== -->
+
+        <receiver
+            android:name=".receptor.ConectividadReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.example.pizzeriaapp.action.WIFI_CONECTADO" />
+                <action android:name="com.example.pizzeriaapp.action.SINCRONIZAR_PEDIDOS" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

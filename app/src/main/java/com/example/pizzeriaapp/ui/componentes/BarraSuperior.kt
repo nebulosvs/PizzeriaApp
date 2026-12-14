@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.LocalPizza
 import androidx.compose.material.icons.filled.Menu
@@ -12,20 +13,130 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.pizzeriaapp.ui.navegacion.Pantalla
 import com.example.pizzeriaapp.ui.theme.gradientePrincipal
 
+/**
+ * Barra superior con degradado y menú de navegación.
+ *
+ * Cada opción del menú abre otra Activity con un intent explícito
+ * (ver [com.example.pizzeriaapp.ui.navegacion.Navegador]).
+ *
+ * @param onVolver si no es `null`, se muestra una flecha para volver y el
+ * menú pasa al lado derecho de la barra.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BarraSuperior(
     pantallaActual: Pantalla,
     navegacionHabilitada: Boolean,
-    onNavegar: (Pantalla) -> Unit
+    onNavegar: (Pantalla) -> Unit,
+    onVolver: (() -> Unit)? = null,
+    titulo: String = pantallaActual.titulo
 ) {
 
     var menuExpandido by remember {
         mutableStateOf(false)
+    }
+
+    val menuNavegacion: @Composable () -> Unit = {
+
+        Box {
+
+            IconButton(
+                enabled = navegacionHabilitada,
+                modifier = Modifier.testTag("boton_menu"),
+                onClick = {
+                    menuExpandido = true
+                }
+            ) {
+
+                Icon(
+                    imageVector = Icons.Default.Menu,
+                    contentDescription = "Abrir menú de navegación",
+                    tint = Color.White.copy(
+                        alpha = if (navegacionHabilitada) {
+                            1f
+                        } else {
+                            0.5f
+                        }
+                    )
+                )
+            }
+
+            DropdownMenu(
+                expanded = menuExpandido,
+                onDismissRequest = {
+                    menuExpandido = false
+                }
+            ) {
+
+                Pantalla.entries.forEach { pantalla ->
+
+                    val seleccionada =
+                        pantalla == pantallaActual
+
+                    val colorContenido =
+                        if (seleccionada) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
+
+                    DropdownMenuItem(
+
+                        modifier = Modifier
+                            .testTag("menu_${pantalla.name}")
+                            .background(
+                            color = if (seleccionada) {
+                                MaterialTheme.colorScheme
+                                    .primaryContainer
+                            } else {
+                                Color.Transparent
+                            },
+                            shape = RoundedCornerShape(8.dp)
+                        ),
+
+                        text = {
+                            Text(
+                                text = pantalla.titulo,
+                                color = colorContenido
+                            )
+                        },
+
+                        leadingIcon = {
+                            Icon(
+                                imageVector = pantalla.icono,
+                                contentDescription = null,
+                                tint = colorContenido
+                            )
+                        },
+
+                        trailingIcon = {
+
+                            if (seleccionada) {
+
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription =
+                                        "Pantalla seleccionada",
+                                    tint = colorContenido
+                                )
+                            }
+                        },
+
+                        enabled = navegacionHabilitada,
+
+                        onClick = {
+                            menuExpandido = false
+                            onNavegar(pantalla)
+                        }
+                    )
+                }
+            }
+        }
     }
 
     Box(
@@ -38,117 +149,51 @@ fun BarraSuperior(
 
             title = {
                 Text(
-                    text = pantallaActual.titulo,
+                    text = titulo,
                     style = MaterialTheme.typography.titleLarge
                 )
             },
 
             navigationIcon = {
 
-                Box {
+                if (onVolver != null) {
 
                     IconButton(
-                        enabled = navegacionHabilitada,
-                        onClick = {
-                            menuExpandido = true
-                        }
+                        onClick = onVolver,
+                        modifier = Modifier.testTag("boton_volver")
                     ) {
 
                         Icon(
-                            imageVector = Icons.Default.Menu,
-                            contentDescription = "Abrir menú de navegación",
-                            tint = Color.White.copy(
-                                alpha = if (navegacionHabilitada) {
-                                    1f
-                                } else {
-                                    0.5f
-                                }
-                            )
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Volver",
+                            tint = Color.White
                         )
                     }
 
-                    DropdownMenu(
-                        expanded = menuExpandido,
-                        onDismissRequest = {
-                            menuExpandido = false
-                        }
-                    ) {
+                } else {
 
-                        Pantalla.entries.forEach { pantalla ->
-
-                            val seleccionada =
-                                pantalla == pantallaActual
-
-                            val colorContenido =
-                                if (seleccionada) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                }
-
-                            DropdownMenuItem(
-
-                                modifier = Modifier.background(
-                                    color = if (seleccionada) {
-                                        MaterialTheme.colorScheme
-                                            .primaryContainer
-                                    } else {
-                                        Color.Transparent
-                                    },
-                                    shape = RoundedCornerShape(8.dp)
-                                ),
-
-                                text = {
-                                    Text(
-                                        text = pantalla.titulo,
-                                        color = colorContenido
-                                    )
-                                },
-
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = pantalla.icono,
-                                        contentDescription = null,
-                                        tint = colorContenido
-                                    )
-                                },
-
-                                trailingIcon = {
-
-                                    if (seleccionada) {
-
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription =
-                                                "Pantalla seleccionada",
-                                            tint = colorContenido
-                                        )
-                                    }
-                                },
-
-                                enabled = navegacionHabilitada,
-
-                                onClick = {
-                                    menuExpandido = false
-                                    onNavegar(pantalla)
-                                }
-                            )
-                        }
-                    }
+                    menuNavegacion()
                 }
             },
 
             actions = {
 
-                IconButton(
-                    enabled = false,
-                    onClick = {}
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.LocalPizza,
-                        contentDescription = null,
-                        tint = Color.White
-                    )
+                if (onVolver != null) {
+
+                    menuNavegacion()
+
+                } else {
+
+                    IconButton(
+                        enabled = false,
+                        onClick = {}
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.LocalPizza,
+                            contentDescription = null,
+                            tint = Color.White
+                        )
+                    }
                 }
             },
 
