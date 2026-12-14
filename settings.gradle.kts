@@ -26,3 +26,5 @@ rootProject.name = "PizzeriaApp"
 include(":app")
 include(":utilidades")
 include(":datos")
+// App de ejemplo que lee los pedidos con el Content Provider (semana 8).
+include(":clientepedidos")

@@ -4,11 +4,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.ui.graphics.vector.ImageVector
 
+/**
+ * Pantallas de la app. Desde la semana 8 cada una es una Activity distinta
+ * y se abre con un intent explícito (ver [Navegador]).
+ */
 enum class Pantalla(
     val titulo: String,
     val icono: ImageVector
 ) {
     INICIO("Inicio", Icons.Default.Home),
+    RESUMEN("Resumen", Icons.Default.Dashboard),
     CLIENTES("Clientes", Icons.Default.People),
     PRODUCTOS("Productos", Icons.Default.LocalPizza),
     NUEVO_PEDIDO("Nuevo pedido", Icons.Default.ShoppingCart),

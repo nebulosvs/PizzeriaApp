@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Logo de PizzeriaApp: una porción de pizza sobre un círculo carmín.
+     Se muestra como imagen en el menú principal (semana 8, paso 2). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+
+    <!-- Fondo -->
+    <path
+        android:fillColor="#FF8E1B2C"
+        android:pathData="M60,4a56,56 0,1 1,0 112a56,56 0,1 1,0 -112z" />
+    <path
+        android:fillColor="#FFB71C1C"
+        android:pathData="M60,12a48,48 0,1 1,0 96a48,48 0,1 1,0 -96z" />
+
+    <!-- Borde de la masa -->
+    <path
+        android:fillColor="#FFD7A35B"
+        android:pathData="M26,36 Q60,18 94,36 L90,44 Q60,28 30,44 Z" />
+
+    <!-- Queso -->
+    <path
+        android:fillColor="#FFFFD54F"
+        android:pathData="M30,44 Q60,28 90,44 L60,100 Z" />
+
+    <!-- Pepperoni -->
+    <path
+        android:fillColor="#FFC62828"
+        android:pathData="M50,50a6,6 0,1 1,0 12a6,6 0,1 1,0 -12z" />
+    <path
+        android:fillColor="#FFC62828"
+        android:pathData="M70,52a5,5 0,1 1,0 10a5,5 0,1 1,0 -10z" />
+    <path
+        android:fillColor="#FFC62828"
+        android:pathData="M60,70a5,5 0,1 1,0 10a5,5 0,1 1,0 -10z" />
+
+    <!-- Hojas de albahaca -->
+    <path
+        android:fillColor="#FF2E7D32"
+        android:pathData="M62,44 q4,-4 8,0 q-4,4 -8,0z" />
+    <path
+        android:fillColor="#FF2E7D32"
+        android:pathData="M52,66 q3,-4 7,-1 q-3,4 -7,1z" />
+</vector>

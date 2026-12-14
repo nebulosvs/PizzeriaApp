@@ -1,3 +1,19 @@
 <resources>
     <string name="app_name">PizzeriaApp</string>
+
+    <!-- Títulos de las Activities -->
+    <string name="titulo_pedidos">Pedidos</string>
+    <string name="titulo_nuevo_pedido">Nuevo pedido</string>
+    <string name="titulo_clientes">Clientes</string>
+    <string name="titulo_repartidores">Repartidores</string>
+    <string name="titulo_productos">Productos</string>
+    <string name="titulo_inventario">Inventario</string>
+    <string name="titulo_resumen">Resumen</string>
+    <string name="titulo_confirmacion">Confirmación del pedido</string>
+
+    <!-- Permisos propios del Content Provider -->
+    <string name="permiso_leer_pedidos_etiqueta">leer los pedidos de PizzeriaApp</string>
+    <string name="permiso_leer_pedidos_descripcion">Permite consultar los pedidos registrados en PizzeriaApp: cliente, dirección, productos, total y estado.</string>
+    <string name="permiso_escribir_pedidos_etiqueta">modificar los pedidos de PizzeriaApp</string>
+    <string name="permiso_escribir_pedidos_descripcion">Reservado a aplicaciones firmadas por PizzeriaApp.</string>
 </resources>

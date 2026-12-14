@@ -2,6 +2,9 @@ package com.example.pizzeriaapp.datos.servicio
 
 import com.example.pizzeriaapp.datos.modelo.Pedido
 import com.example.pizzeriaapp.datos.modelo.Producto
+import com.example.pizzeriaapp.datos.modelo.calcularIngredientesFaltantes
+// Alias: el servicio tiene un método con el mismo nombre que valida las cantidades.
+import com.example.pizzeriaapp.datos.modelo.calcularIngredientesRequeridos as sumarIngredientes
 import com.example.pizzeriaapp.utilidades.Validaciones
 
 class InventarioService(
@@ -41,27 +44,7 @@ class InventarioService(
             "Las cantidades deben estar entre 1 y 100."
         }
 
-        val requeridos = mutableMapOf<String, Int>()
-
-        productos.forEachIndexed { indice, producto ->
-
-            val cantidad = cantidades[indice]
-
-            producto.ingredientes.forEach { (ingrediente, unidades) ->
-
-                val total = Math.multiplyExact(
-                    unidades,
-                    cantidad
-                )
-
-                requeridos[ingrediente] = Math.addExact(
-                    requeridos[ingrediente] ?: 0,
-                    total
-                )
-            }
-        }
-
-        return requeridos.toMap()
+        return sumarIngredientes(productos, cantidades)
     }
 
     fun obtenerIngredientesFaltantes(
@@ -73,17 +56,7 @@ class InventarioService(
             pedido.cantidades
         )
 
-        return requeridos.mapNotNull { (ingrediente, cantidad) ->
-
-            val disponible = obtenerStock(ingrediente)
-
-            if (disponible < cantidad) {
-                ingrediente to (cantidad - disponible)
-            } else {
-                null
-            }
-
-        }.toMap()
+        return calcularIngredientesFaltantes(requeridos, inventario)
     }
 
     fun verificarStock(pedido: Pedido): Boolean {

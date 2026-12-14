@@ -14,11 +14,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.pizzeriaapp.datos.modelo.Producto
+import com.example.pizzeriaapp.datos.modelo.calcularCapacidad
+import com.example.pizzeriaapp.datos.utils.ConfiguracionPromocional
 import com.example.pizzeriaapp.datos.utils.ReflectionUtils
 import java.text.NumberFormat
-import java.util.Locale
-import com.example.pizzeriaapp.datos.utils.ConfiguracionPromocional
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @Composable
 fun ProductosScreen(
@@ -129,12 +130,8 @@ private fun TarjetaProducto(
         Locale.forLanguageTag("es-CL")
     )
 
-    val unidadesDisponibles = producto.ingredientes
-        .map { (ingrediente, cantidad) ->
-
-            (inventario[ingrediente] ?: 0) / cantidad
-
-        }.minOrNull() ?: 0
+    // Cálculo centralizado en el módulo datos (ProductoExtensions.kt).
+    val unidadesDisponibles = producto.calcularCapacidad(inventario)
 
     val disponible = unidadesDisponibles > 0
 

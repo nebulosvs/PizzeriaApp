@@ -11,19 +11,23 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.pizzeriaapp.datos.modelo.Cliente
 import com.example.pizzeriaapp.datos.modelo.Pedido
 import com.example.pizzeriaapp.datos.modelo.Producto
+import com.example.pizzeriaapp.datos.modelo.calcularCapacidad
+import com.example.pizzeriaapp.datos.modelo.calcularIngredientesFaltantes
+import com.example.pizzeriaapp.datos.modelo.calcularIngredientesRequeridos
+import com.example.pizzeriaapp.datos.utils.ConfiguracionPromocional
+import com.example.pizzeriaapp.ui.componentes.SeccionBorradores
+import com.example.pizzeriaapp.ui.estado.BorradorPedidoUi
 import com.example.pizzeriaapp.utilidades.Validaciones
 import java.text.NumberFormat
-import java.util.Locale
-import com.example.pizzeriaapp.datos.utils.ConfiguracionPromocional
 import java.time.LocalDate
-import com.example.pizzeriaapp.ui.estado.BorradorPedidoUi
-import com.example.pizzeriaapp.ui.componentes.SeccionBorradores
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -107,35 +111,15 @@ fun NuevoPedidoScreen(
         null
     }
 
-    val ingredientesRequeridos = mutableMapOf<String, Int>()
+    // Mismo cálculo que usa el inventario al registrar el pedido.
+    val ingredientesFaltantes = borrador?.let { pedido ->
 
-    borrador?.let { pedido ->
+        calcularIngredientesFaltantes(
+            calcularIngredientesRequeridos(pedido.productos, pedido.cantidades),
+            inventario
+        )
 
-        pedido.productos.forEachIndexed { indice, producto ->
-
-            val cantidad = pedido.cantidades[indice]
-
-            producto.ingredientes.forEach { (ingrediente, unidades) ->
-
-                ingredientesRequeridos[ingrediente] =
-                    (ingredientesRequeridos[ingrediente] ?: 0) +
-                            unidades * cantidad
-            }
-        }
-    }
-
-    val ingredientesFaltantes =
-        ingredientesRequeridos.mapNotNull { (ingrediente, requerido) ->
-
-            val disponible = inventario[ingrediente] ?: 0
-
-            if (requerido > disponible) {
-                ingrediente to (requerido - disponible)
-            } else {
-                null
-            }
-
-        }.toMap()
+    } ?: emptyMap()
 
     LaunchedEffect(mensajeExito, mensajeError) {
 
@@ -249,6 +233,7 @@ fun NuevoPedidoScreen(
                                     ExposedDropdownMenuAnchorType.PrimaryNotEditable
                                 )
                                 .fillMaxWidth()
+                                .testTag("campo_cliente")
                         )
 
                         ExposedDropdownMenu(
@@ -311,12 +296,7 @@ fun NuevoPedidoScreen(
             val seleccionado =
                 cantidades.containsKey(producto)
 
-            val capacidad = producto.ingredientes.map {
-                    (ingrediente, unidades) ->
-
-                (inventario[ingrediente] ?: 0) / unidades
-
-            }.minOrNull() ?: 0
+            val capacidad = producto.calcularCapacidad(inventario)
 
             OutlinedCard(
                 modifier = Modifier.fillMaxWidth()
@@ -335,6 +315,7 @@ fun NuevoPedidoScreen(
                         Checkbox(
                             checked = seleccionado,
                             enabled = !cargando,
+                            modifier = Modifier.testTag("check_${producto.nombre}"),
                             onCheckedChange = { marcado ->
 
                                 if (marcado) {
@@ -418,8 +399,12 @@ fun NuevoPedidoScreen(
                                 keyboardOptions = KeyboardOptions(
                                     keyboardType = KeyboardType.Number
                                 ),
+                                // Validación en tiempo real: el error aparece
+                                // mientras se escribe, sin esperar al botón.
                                 isError = !cantidadValida,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("campo_cantidad_${producto.nombre}")
                             )
 
                             OutlinedIconButton(
@@ -445,7 +430,8 @@ fun NuevoPedidoScreen(
                             Text(
                                 text = "Ingresa una cantidad entre 1 y 100.",
                                 color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodySmall
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.testTag("error_cantidad")
                             )
                         }
 
@@ -658,7 +644,9 @@ fun NuevoPedidoScreen(
             enabled = formularioValido &&
                     !cargando &&
                     !registroPendiente,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("boton_confirmar_pedido")
         ) {
 
             Icon(
@@ -668,7 +656,7 @@ fun NuevoPedidoScreen(
 
             Spacer(Modifier.width(8.dp))
 
-            Text("Registrar pedido")
+            Text("Confirmar pedido")
         }
 
 

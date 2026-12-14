@@ -5,7 +5,147 @@ Aplicación móvil Android desarrollada en Kotlin y Jetpack Compose para la gest
 
 El sistema permite administrar clientes, consultar productos, registrar pedidos, controlar el inventario y gestionar la asignación de repartidores, integrando reglas de negocio, validaciones, programación orientada a objetos y una interfaz gráfica moderna y adaptativa.
 
-Proyecto desarrollado para la asignatura **Desarrollo de Aplicaciones Móviles I (PMY2201)** de Duoc UC, correspondiente a las actividades de las semanas 4, 5 y 6.
+Proyecto desarrollado para la asignatura **Desarrollo de Aplicaciones Móviles I (PMY2201)** de Duoc UC, correspondiente a las actividades de las semanas 4, 5, 6, 7 y 8.
+
+Las secciones 1 a 20 describen la base construida en las semanas 4 a 6, actualizada al estado actual del código. Lo nuevo de la semana 8 está en la sección siguiente, y las correcciones de las semanas 6 y 7 en [Correcciones de las semanas 6 y 7](#correcciones-de-las-semanas-6-y-7).
+
+## Semana 8: componentes de Android, interfaz e intents
+
+En la semana 8 la aplicación pasó de una sola Activity a una app con varios componentes de Android que trabajan juntos: Activities, un servicio en segundo plano, un Content Provider, un Broadcast Receiver e intents explícitos, implícitos y con filtro. Los pedidos ahora se guardan en el teléfono y siguen ahí al cerrar la app.
+
+### Componentes de Android (paso 1)
+
+| Componente | Qué hace | Archivo |
+|---|---|---|
+| 9 Activities | Cada pantalla es una Activity: menú principal, pedidos, nuevo pedido, clientes, repartidores, productos, inventario, resumen y confirmación de pedido. Todas comparten la barra superior y el tema. | `app/.../MainActivity.kt`, `app/.../actividades/` |
+| Servicio en primer plano | `SeguimientoPedidosService` sigue los pedidos "En camino": avisa con una notificación que el pedido salió, muestra el avance y, al terminar el trayecto, marca la entrega y notifica que el pedido llegó. Sigue funcionando con la app en segundo plano y se detiene solo cuando no quedan entregas. | `app/.../servicio/SeguimientoPedidosService.kt`, `app/.../notificaciones/Notificaciones.kt` |
+| Content Provider | `PedidosProvider` comparte los pedidos con otras apps en `content://com.example.pizzeriaapp.pedidos/pedidos`. Es de solo lectura y exige el permiso `LEER_PEDIDOS` (nivel *dangerous*, el usuario debe aceptarlo); escribir exige `ESCRIBIR_PEDIDOS` (nivel *signature*). | `app/.../proveedor/PedidosProvider.kt`, `PedidosContract.kt` |
+| Broadcast Receiver | `ConectividadReceiver` sincroniza los pedidos cuando vuelve el Wi-Fi y avisa cuántos se enviaron. Se declara en el manifest con un `intent-filter`. | `app/.../receptor/ConectividadReceiver.kt`, `MonitorRedWifi.kt` |
+| App cliente de ejemplo | Segunda app que pide el permiso, lee los pedidos del Content Provider y se actualiza sola cuando cambian. | `clientepedidos/` |
+| Persistencia | Cada operación se guarda como evento en SQLite y se vuelve a aplicar al abrir la app. Los borradores de pedido también se guardan en SQLite. | `app/.../nucleo/BaseDatosPizzeria.kt`, `AlmacenEventosSqlite.kt`, `AlmacenBorradoresSqlite.kt`, `datos/.../persistencia/` |
+
+**Por qué el Wi-Fi se detecta con `NetworkCallback`.** Desde Android 7 el sistema ya no entrega `CONNECTIVITY_CHANGE` a receptores declarados en el manifest. Por eso `MonitorRedWifi` (registrado en `PizzeriaApplication`) escucha la red Wi-Fi con `ConnectivityManager.NetworkCallback` y, cuando se conecta, envía la acción `com.example.pizzeriaapp.action.WIFI_CONECTADO` al `ConectividadReceiver`, que la recibe gracias a su `intent-filter`. Así el receptor sigue siendo el componente que reacciona al evento del sistema.
+
+**Permisos declarados** en `AndroidManifest.xml`: `POST_NOTIFICATIONS` (se pide al abrir la app en Android 13+), `FOREGROUND_SERVICE` y `FOREGROUND_SERVICE_DATA_SYNC` para el servicio, `ACCESS_NETWORK_STATE` para el Wi-Fi, y los dos permisos propios del Content Provider.
+
+### Interfaz con Jetpack Compose y Material 3 (paso 2)
+
+- **Pantalla principal** (`ui/pantallas/MenuPrincipalScreen.kt`): logo de la pizzería como imagen (`res/drawable/logo_pizzeria.xml`), texto de resumen con pedidos, pendientes, en camino, clientes y ventas, y botones para pedidos, nuevo pedido, clientes, repartidores, productos, inventario y resumen. Usa `Column`, `Row` y `Box`, y se adapta al ancho: una columna en teléfono, dos en pantallas medianas y encabezado al lado de los botones en tablet u horizontal.
+- **Formulario de pedido** (`NuevoPedidoScreen.kt`): `OutlinedTextField` para cliente y cantidades, validación mientras se escribe (la cantidad debe estar entre 1 y 100) y botón **Confirmar pedido** que solo se habilita cuando todo es válido. El formulario de clientes (`ClientesScreen.kt`) también valida nombre, correo, teléfono y dirección mientras se escriben.
+- **Lista de pedidos** (`PedidosScreen.kt`): `LazyColumn` donde cada tarjeta lleva el nombre del cliente como título y el estado como descripción, con botones para actualizar el estado (marcar como listo, asignar repartidor, finalizar entrega), cancelar, compartir, enviar por correo y ver la confirmación. Los pedidos en camino muestran una barra con el avance de la entrega.
+- **Repartidores** (`RepartidoresActivity.kt` y `ui/componentes/PanelSeguimiento.kt`): panel con el estado del servicio, el avance de cada entrega, botones para iniciar o detener el seguimiento y para sincronizar ahora.
+
+### Intents (paso 3)
+
+| Tipo | Dónde | Ejemplo |
+|---|---|---|
+| Explícitos | `ui/navegacion/Navegador.kt` | Los botones del menú y de la barra superior abren cada Activity con `Intent(context, PedidosActivity::class.java)`. La lista abre la confirmación con el id del pedido como extra. |
+| Implícitos | `intents/CompartirPedido.kt` | **Compartir** usa `ACTION_SEND` (texto) con un selector de apps; **Correo** usa `ACTION_SENDTO` con `mailto:` y el correo del cliente. La notificación de entrega y la app cliente abren el pedido con `ACTION_VIEW`. |
+| Intent filter | `AndroidManifest.xml`, `ConfirmacionPedidoActivity` | Abre la app desde un enlace externo de confirmación: `pizzeriaapp://pedido/{id}` o `https://pizzeria.example.com/pedido/{id}`. |
+
+### Pruebas (paso 4)
+
+**Pruebas unitarias (JVM):** 281 pruebas en `utilidades` (27), `datos` (253) y `app` (1), entre ellas las de persistencia y consistencia, borradores guardados, cálculo de capacidad, enlaces de confirmación, simulación de entregas, exportación de pedidos y sincronización.
+
+**Pruebas instrumentadas** (`app/src/androidTest/`, 50 pruebas, se ejecutan en un emulador o teléfono):
+
+| Archivo | Qué comprueba |
+|---|---|
+| `NavegacionTest` | Logo y resumen visibles; cada botón del menú abre su Activity con un intent explícito. |
+| `PantallasSecundariasTest` | La flecha volver cierra la Activity y el menú de la barra abre otra. |
+| `MenuAdaptableTest` | Interfaz adaptable: distribución compacta (400 dp), mediana (700 dp) y expandida (1000 dp). |
+| `FormulariosTest` | Validación en tiempo real de la cantidad y del correo, y registro del pedido al confirmar. |
+| `PedidosActivityTest` | Título y estado en la lista, marcar como listo, cancelar, intents implícitos de compartir y correo, intent explícito a la confirmación y barra de avance de la entrega. |
+| `ConfirmacionDeepLinkTest` | Los enlaces externos abren la confirmación correcta y los enlaces inválidos muestran un aviso. |
+| `SeguimientoPedidosServiceTest` | Integración: asignar repartidor inicia el servicio, el pedido llega a "Entregado" y el servicio se detiene. |
+| `PedidosProviderTest` | Consultas, permisos, solo lectura y aviso de cambios del Content Provider. |
+| `ConectividadReceiverTest` | El receptor sincroniza al recibir el evento y solo envía los pedidos que cambiaron. |
+| `PersistenciaTest` | Pedidos, inventario y borradores se recuperan iguales tras reiniciar; actualizar la base desde la versión 1 conserva los eventos; los registros dañados se informan y no se borran. |
+
+Para ejecutarlas:
+
+```bash
+# Pruebas unitarias
+./gradlew :utilidades:test :datos:test :app:testDebugUnitTest
+
+# Pruebas instrumentadas (con un emulador encendido)
+./gradlew :app:connectedDebugAndroidTest
+```
+
+Los reportes quedan en `app/build/reports/androidTests/connected/debug/index.html` y en `datos/build/reports/tests/test/index.html`.
+
+### Cómo ejecutar la app y la app cliente
+
+1. Abrir la carpeta del proyecto en Android Studio y esperar la sincronización de Gradle.
+2. Ejecutar la configuración **app** en un emulador con Android 8.0 o superior. Al abrirla, aceptar el permiso de notificaciones.
+3. Para probar el Content Provider desde otra app, ejecutar después la configuración **clientepedidos**. Al abrirla, aceptar el permiso "leer pedidos de PizzeriaApp".
+
+**El orden importa.** El permiso `LEER_PEDIDOS` lo declara PizzeriaApp. Si la app cliente se instaló antes que PizzeriaApp, o PizzeriaApp se desinstaló y se volvió a instalar, Android no muestra el diálogo y responde "Permiso rechazado". La app cliente detecta estos casos y dice qué hacer:
+
+| Mensaje en la app cliente | Qué hacer |
+|---|---|
+| "PizzeriaApp no está instalada" | Ejecutar la configuración **app** y después **clientepedidos**. |
+| "PizzeriaApp se instaló después que esta app" | Desinstalar "Cliente de pedidos" (mantener presionado el icono, Desinstalar) y volver a ejecutar **clientepedidos**. |
+| "Android ya no vuelve a preguntar" | El permiso se rechazó dos veces. Tocar **Abrir ajustes de la app**, entrar a Permisos y permitir "leer pedidos de PizzeriaApp". |
+
+### Evidencias de la semana 8 (paso 5)
+
+| Nº | Evidencia | Contenido |
+|---|---|---|
+| 01 | [01-inicio-telefono.PNG](evidencias/semana8/01-inicio-telefono.PNG) | Menú principal en teléfono |
+| 02 | [02-inicio-tablet.PNG](evidencias/semana8/02-inicio-tablet.PNG) | Diseño adaptativo en tablet |
+| 03 | [03-validacion-formulario.PNG](evidencias/semana8/03-validacion-formulario.PNG) | Validación en tiempo real |
+| 04 | [04-pedido-confirmado.mp4](evidencias/semana8/04-pedido-confirmado.mp4) | Registro y confirmación del pedido (video) |
+| 05 | [05-seguimiento-entrega.PNG](evidencias/semana8/05-seguimiento-entrega.PNG) | Seguimiento y progreso de entrega |
+| 06 | [06-entrega-segundo-plano.PNG](evidencias/semana8/06-entrega-segundo-plano.PNG) | Notificación de entrega en segundo plano |
+| 07 | [07-content-provider.PNG](evidencias/semana8/07-content-provider.PNG) | Consulta desde la aplicación cliente |
+| 08 | [08-broadcast-receiver.PNG](evidencias/semana8/08-broadcast-receiver.PNG) | Sincronización por conectividad |
+| 09 | [09-intent-implicito.PNG](evidencias/semana8/09-intent-implicito.PNG) | Selector de aplicaciones para compartir |
+| 10 | [10-persistencia.mp4](evidencias/semana8/10-persistencia.mp4) | Persistencia después de reiniciar (video) |
+| 11 | [11-pruebas-unitarias.PNG](evidencias/semana8/11-pruebas-unitarias.PNG) | Resultados de pruebas unitarias |
+| 12 | [12-pruebas-instrumentadas.PNG](evidencias/semana8/12-pruebas-instrumentadas.PNG) | Resultados de pruebas instrumentadas |
+
+## Correcciones de las semanas 6 y 7
+
+### Cálculo de disponibilidad centralizado (semana 6)
+
+La capacidad de un producto (cuántas unidades alcanzan con el inventario) se calculaba por separado en `ProductosScreen.kt` y en `NuevoPedidoScreen.kt`. Ahora vive en un solo lugar, `datos/.../modelo/ProductoExtensions.kt`:
+
+| Función | Qué calcula |
+|---|---|
+| `Producto.calcularCapacidad(inventario)` | Unidades que se pueden preparar: el mínimo, entre sus ingredientes, de stock dividido por lo que usa cada unidad. Sin ingredientes o sin stock, 0. |
+| `Producto.estaDisponible(inventario)` | Si alcanza para al menos una unidad. |
+| `calcularIngredientesRequeridos(productos, cantidades)` | Ingredientes que necesita un pedido. |
+| `calcularIngredientesFaltantes(requeridos, inventario)` | Lo que falta para poder prepararlo. |
+
+Las dos pantallas e `InventarioService` usan estas funciones, así que la pantalla y la validación del pedido siempre coinciden. `ProductoExtensionsTest` (18 pruebas) cubre stock suficiente, insuficiente, inventario vacío, ingrediente ausente, stock negativo y desbordes.
+
+### Interfaz del repositorio y ViewModels especializados (semana 7)
+
+- `datos/.../repositorio/RepositorioPizzeria.kt` es la interfaz general del repositorio. `PizzeriaRepository` la implementa, y la app (ViewModels, servicio, Content Provider y receptor) solo conoce la interfaz.
+- `ContenedorPizzeria` crea un único repositorio y lo comparte; ningún ViewModel crea el suyo.
+- `PizzeriaViewModel` se separó en tres ViewModels con una base común:
+
+| Clase | Responsabilidad | Activities |
+|---|---|---|
+| `BaseViewModel` | Estado (`LiveData<PizzeriaUiState>`), carga inicial, recarga ante cambios y ejecución de operaciones con corrutinas. | (base) |
+| `MainViewModel` | Inicio y resumen; muestra el aviso si al abrir la app no se pudo recuperar algo. | `MainActivity`, `ResumenActivity` |
+| `RegistroViewModel` | Registro de clientes, pedidos y borradores. | `ClientesActivity`, `NuevoPedidoActivity` |
+| `ConsultaViewModel` | Consulta e historial de pedidos y actualización de su estado (listo, cancelado, repartidor, entrega). | `PedidosActivity`, `RepartidoresActivity`, `ProductosActivity`, `InventarioActivity`, `ConfirmacionPedidoActivity` |
+
+`ActividadPizzeria<VM>` es genérica: cada Activity declara su ViewModel con `by viewModels()`.
+
+### Persistencia consistente
+
+| Problema | Solución | Prueba |
+|---|---|---|
+| Si guardar un evento fallaba, el cambio ya estaba aplicado en memoria. | El repositorio aplica el cambio y lo guarda. Si `agregar` lanza una excepción, vuelve a construir el estado desde los eventos ya guardados y lanza `ErrorPersistencia`, cuyo mensaje se muestra al usuario. Los observadores (pantallas, servicio, Content Provider) no reciben el cambio. | `ConsistenciaPersistenciaTest` |
+| `onUpgrade()` borraba la tabla de eventos. | `BaseDatosPizzeria` (versión 2) aplica migraciones paso a paso: de la 1 a la 2 solo crea la tabla `borradores`. Nunca hace `DROP`, y una base más nueva que la app no se borra. | `PersistenciaTest.actualizarLaBaseDesdeLaVersion1ConservaLosEventos` |
+| Los eventos que no se podían interpretar se omitían en silencio. | `restaurar()` devuelve un `ResultadoRestauracion` con los eventos aplicados, ilegibles y rechazados. Se registran en Logcat, el inicio muestra un aviso y los registros dañados se conservan en la base para revisarlos. | `ConsistenciaPersistenciaTest`, `RestauracionRepositorioTest`, `PersistenciaTest` |
+| Los borradores vivían solo en memoria. | `GestorBorradores` los guarda en la tabla `borradores` (en una transacción) antes de mostrarlos, y los carga al abrir la app. Si guardar falla, la lista queda como estaba. Al registrar un borrador, si el registro falla, el borrador vuelve a la lista. | `GestorBorradoresTest`, `PersistenciaTest.losBorradoresSobrevivenAlCierreDeLaApp` |
+| Verificar pedidos e inventario tras reiniciar. | Un repositorio nuevo que lee la misma base queda con los mismos pedidos, estados e inventario. | `ConsistenciaPersistenciaTest.trasUnFalloLaMemoriaCoincideConLoGuardado`, `PersistenciaTest.pedidosEInventarioSeRecuperanIgualesTrasReiniciar` |
+
+Si la base no se puede leer, la app sigue funcionando sin escribir sobre ella y avisa que los cambios de esa sesión no se guardarán.
 
 ## 1. Objetivos del proyecto
 
@@ -13,7 +153,7 @@ Proyecto desarrollado para la asignatura **Desarrollo de Aplicaciones Móviles I
 - Organizar el proyecto mediante una arquitectura modular.
 - Integrar la lógica de negocio desarrollada durante las experiencias anteriores.
 - Implementar interfaces declarativas mediante Jetpack Compose.
-- Gestionar el estado de la aplicación mediante ViewModel y LiveData.
+- Gestionar el estado de la aplicación mediante ViewModels especializados y LiveData.
 - Ejecutar operaciones asíncronas utilizando corrutinas.
 - Incorporar animaciones, navegación interactiva e indicadores de progreso.
 - Adaptar la interfaz a diferentes tamaños y orientaciones de pantalla.
@@ -48,13 +188,14 @@ Proyecto desarrollado para la asignatura **Desarrollo de Aplicaciones Móviles I
 
 La aplicación utiliza una arquitectura modular con separación de responsabilidades y un patrón de presentación basado en MVVM (Model-View-ViewModel).
 
-El proyecto se divide en tres módulos principales:
+El proyecto se divide en cuatro módulos:
 
 | Módulo | Responsabilidad |
 |---|---|
-| `app` | Interfaz gráfica, navegación, componentes visuales y gestión del estado |
-| `datos` | Modelos de dominio, repositorio, servicios y reglas de negocio |
+| `app` | Activities, interfaz gráfica, ViewModels, componentes de Android y persistencia en SQLite |
+| `datos` | Modelos de dominio, interfaz y repositorio, servicios, reglas de negocio, eventos y borradores |
 | `utilidades` | Validaciones y normalización de datos reutilizables |
+| `clientepedidos` | App de ejemplo que lee los pedidos desde el Content Provider (semana 8) |
 
 ### Dependencias entre módulos
 
@@ -73,15 +214,16 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    A[Interfaz Compose] --> B[PizzeriaViewModel]
-    B --> C[PizzeriaRepository]
+    A[Activities y pantallas Compose] --> B[MainViewModel / RegistroViewModel / ConsultaViewModel]
+    B --> C[RepositorioPizzeria]
     C --> D[Servicios y modelos]
+    C --> E[SQLite: eventos y borradores]
     D --> C
     C --> B
     B -->|LiveData - UiState| A
 ```
 
-La interfaz gráfica delega las operaciones al ViewModel, que coordina las solicitudes al repositorio y actualiza el estado observable de la aplicación.
+Cada Activity delega las operaciones a su ViewModel, que coordina las solicitudes al repositorio y actualiza el estado observable de la aplicación.
 
 La lógica de negocio permanece separada de los componentes visuales, facilitando su mantenimiento, reutilización y verificación mediante pruebas automatizadas.
 
@@ -92,17 +234,28 @@ PizzeriaApp/
 ├── app/
 │   ├── src/
 │   │   ├── main/
+│   │   │   ├── AndroidManifest.xml
 │   │   │   └── java/com/example/pizzeriaapp/
 │   │   │       ├── MainActivity.kt
+│   │   │       ├── PizzeriaApplication.kt
+│   │   │       ├── actividades/      (Activities de cada pantalla)
+│   │   │       ├── intents/          (compartir y correo)
+│   │   │       ├── notificaciones/
+│   │   │       ├── nucleo/           (contenedor y SQLite)
+│   │   │       ├── proveedor/        (Content Provider)
+│   │   │       ├── receptor/         (Broadcast Receiver)
+│   │   │       ├── servicio/         (seguimiento de entregas)
 │   │   │       ├── ui/
 │   │   │       │   ├── componentes/
 │   │   │       │   ├── estado/
 │   │   │       │   ├── navegacion/
 │   │   │       │   ├── pantallas/
-│   │   │       │   ├── theme/
-│   │   │       │   └── PizzeriaApp.kt
+│   │   │       │   └── theme/
 │   │   │       └── viewmodel/
-│   │   │           └── PizzeriaViewModel.kt
+│   │   │           ├── BaseViewModel.kt
+│   │   │           ├── MainViewModel.kt
+│   │   │           ├── RegistroViewModel.kt
+│   │   │           └── ConsultaViewModel.kt
 │   │   ├── test/
 │   │   └── androidTest/
 │   └── build.gradle.kts
@@ -110,21 +263,24 @@ PizzeriaApp/
 │   ├── src/
 │   │   ├── main/java/com/example/pizzeriaapp/datos/
 │   │   │   ├── anotaciones/
-│   │   │   ├── modelo/
-│   │   │   ├── repositorio/
+│   │   │   ├── borradores/
+│   │   │   ├── exportacion/
+│   │   │   ├── modelo/           (incluye ProductoExtensions.kt)
+│   │   │   ├── persistencia/
+│   │   │   ├── repositorio/      (RepositorioPizzeria y PizzeriaRepository)
+│   │   │   ├── seguimiento/
 │   │   │   ├── servicio/
+│   │   │   ├── sincronizacion/
 │   │   │   └── utils/
 │   │   └── test/
 │   └── build.gradle.kts
 ├── utilidades/
-│   ├── src/
-│   │   ├── main/
-│   │   └── test/
-│   └── build.gradle.kts
+├── clientepedidos/
 ├── evidencias/
 │   ├── semana4/
 │   ├── semana5/
-│   └── semana6/
+│   ├── semana6/
+│   └── semana8/
 ├── gradle/
 ├── gradlew
 ├── gradlew.bat
@@ -137,11 +293,10 @@ PizzeriaApp/
 
 ## 5. Funcionalidades principales
 
-### 5.1. Pantalla de inicio
+### 5.1. Inicio y resumen
 
-Panel de información dinámica que presenta:
+El menú principal (`MainActivity`) muestra el logo, un resumen breve de pedidos, clientes y ventas, y los botones a cada pantalla. La pantalla **Resumen** presenta el detalle:
 
-- Mensaje de bienvenida.
 - Cantidad total de clientes registrados.
 - Cantidad total de pedidos.
 - Último cliente registrado.
@@ -374,7 +529,7 @@ Los pedidos pendientes, cancelados y rechazados no se contabilizan como ingresos
 
 ## 8. Gestión del estado y procesamiento asíncrono
 
-La clase `PizzeriaViewModel` centraliza las operaciones de presentación y coordina la comunicación con `PizzeriaRepository`.
+Desde la semana 7 la presentación se reparte en `MainViewModel`, `RegistroViewModel` y `ConsultaViewModel`, que heredan de `BaseViewModel` y usan el repositorio a través de la interfaz `RepositorioPizzeria` (ver [Correcciones de las semanas 6 y 7](#correcciones-de-las-semanas-6-y-7)).
 
 El estado de la aplicación se representa mediante `PizzeriaUiState`, que contiene:
 
@@ -394,46 +549,42 @@ La interfaz observa los cambios mediante LiveData y `observeAsState()`, actualiz
 
 Las corrutinas permiten ejecutar operaciones asíncronas sin bloquear el hilo principal de la interfaz.
 
-El sistema incorpora tiempos de espera controlados para representar visualmente las etapas de procesamiento dentro del contexto académico del proyecto.
+La carga por etapas (cuatro pausas de 400 ms) solo se muestra la primera vez que se abre la app; al abrir otra Activity los datos se cargan sin pausas.
 
 Los resultados de las operaciones se comunican mediante estados y mensajes, evitando que los componentes visuales tengan que implementar directamente las reglas de negocio.
 
 ## 9. Animaciones y transiciones
 
-Para mejorar la experiencia de usuario, se implementaron animaciones mediante `AnimatedVisibility` de Jetpack Compose.
+Cada cambio de pantalla tiene un fundido, igual que en la semana 6, aunque desde la semana 8 cada pantalla es una Activity distinta:
 
-| Animación | Duración | Aplicación |
-|---|---:|---|
-| Fade In | 500 ms | Aparición del contenido de las pantallas |
-| Fade Out | 300 ms | Desaparición de la pantalla anterior |
-| Fade In | 200 ms | Aparición del indicador de carga |
-| Fade Out | 300 ms | Desaparición del indicador de carga |
+| Animación | Duración | Aplicación | Dónde |
+|---|---:|---|---|
+| Fade In | 500 ms | Aparece la pantalla que se abre | `res/anim/pantalla_entrar.xml` |
+| Fade Out | 300 ms | Se va la pantalla anterior | `res/anim/pantalla_salir.xml` |
+| Fade In | 500 ms | Aparece el contenido de la pantalla | `AnimatedVisibility` con `MutableTransitionState` en `EstructuraPantalla.kt` |
+| Fade In | 200 ms | Aparece el indicador de carga | `AnimatedVisibility` en `EstructuraPantalla.kt` |
+| Fade Out | 300 ms | Desaparece el indicador de carga | `AnimatedVisibility` en `EstructuraPantalla.kt` |
 
-La navegación utiliza `MutableTransitionState` para coordinar la salida de la pantalla actual y la entrada de la siguiente.
+`ActividadPizzeria` aplica la transición entre Activities en un solo lugar, para todas las pantallas: en Android 14 o superior con `overrideActivityTransition` al abrir y al cerrar, y en versiones anteriores con `overridePendingTransition` después de cada `startActivity` y `finish`.
 
-El cambio de pantalla se realiza una vez finalizada la animación de salida, evitando transiciones abruptas.
-
-Durante las operaciones de carga y las transiciones de navegación, el menú se deshabilita temporalmente para prevenir interacciones simultáneas inconsistentes.
+Durante las operaciones de carga, el menú y los botones de navegación se deshabilitan para evitar acciones simultáneas.
 
 ## 10. Menú de navegación interactivo
 
-La aplicación incorpora un menú desplegable implementado mediante componentes de Material Design 3.
-
-El menú permite acceder a siete pantallas:
+La barra superior de cada Activity tiene un menú desplegable (`DropdownMenu` de Material Design 3, en `BarraSuperior.kt`) que abre cualquier pantalla con un intent explícito:
 
 | Pantalla | Funcionalidad |
 |---|---|
-| Inicio | Resumen general |
+| Inicio | Menú principal con logo y resumen |
+| Resumen | Ventas y pedidos del día |
 | Clientes | Registro y consulta de clientes |
 | Productos | Catálogo y promociones |
 | Nuevo pedido | Creación de pedidos y borradores |
 | Pedidos | Historial y gestión de estados |
 | Inventario | Control de ingredientes |
-| Repartidores | Disponibilidad y asignaciones |
+| Repartidores | Disponibilidad, asignaciones y seguimiento de entregas |
 
-Cada opción cuenta con un icono representativo.
-
-La pantalla seleccionada se distingue mediante un fondo destacado y un icono de confirmación, facilitando la identificación de la ubicación actual dentro de la aplicación.
+Cada opción cuenta con un icono representativo, y la pantalla actual se distingue con un fondo destacado y un icono de confirmación.
 
 ## 11. Indicadores de progreso y notificaciones
 
@@ -533,7 +684,7 @@ Las demás pantallas mantienen una distribución desplazable, permitiendo consul
 6. Seleccionar la configuración de ejecución `app`.
 7. Presionar el botón Run.
 
-La aplicación se iniciará mostrando los indicadores de carga y posteriormente la pantalla de bienvenida.
+La aplicación se iniciará mostrando los indicadores de carga y luego el menú principal. En Android 13 o superior pide el permiso de notificaciones.
 
 No requiere credenciales, claves de API ni configuración de servicios externos.
 
@@ -559,7 +710,7 @@ app/build/outputs/apk/debug/app-debug.apk
 
 ## 15. Pruebas automatizadas
 
-El proyecto incorpora pruebas unitarias y de integración mediante JUnit.
+El proyecto tiene pruebas unitarias (JUnit, en la JVM) y pruebas instrumentadas (en un emulador o teléfono).
 
 ### Cobertura funcional de las pruebas
 
@@ -567,44 +718,43 @@ Las pruebas verifican:
 
 - Validación y normalización de datos.
 - Igualdad e identificación de clientes y productos.
-- Detección de clientes conflictivos.
-- Límites de cantidades.
-- Cálculos de subtotal, descuentos, IVA y total.
-- Vigencia de promociones.
-- Combinación de pedidos.
-- Validación de estados.
-- Disponibilidad y actualización del inventario.
-- Restitución de ingredientes.
-- Registro de pedidos rechazados.
-- Asignación de repartidores.
-- Compatibilidad geográfica.
-- Integración entre repositorio y servicios.
+- Límites de cantidades y cálculo de capacidad de cada producto.
+- Cálculos de subtotal, descuentos, IVA y total, y vigencia de promociones.
+- Combinación de pedidos, estados e inventario (reserva y restitución).
+- Asignación de repartidores y compatibilidad geográfica.
+- Persistencia: restauración, fallos al guardar, registros ilegibles, borradores guardados y migración de la base.
+- Componentes de Android: Activities, intents, servicio, Content Provider y Broadcast Receiver (ver la sección de la semana 8).
 
 ### Resultados
 
-| Módulo | Pruebas | Fallos | Errores |
-|---|---:|---:|---:|
-| `utilidades` | 11 | 0 | 0 |
-| `datos` | 175 | 0 | 0 |
-| `app` | 1 | 0 | 0 |
-| **Total** | **187** | **0** | **0** |
+| Módulo | Tipo | Pruebas |
+|---|---|---:|
+| `utilidades` | Unitarias | 27 |
+| `datos` | Unitarias | 253 |
+| `app` | Unitarias | 1 |
+| `app` | Instrumentadas | 50 |
+| **Total** | | **331** |
 
-Los resultados corresponden a la ejecución registrada en los reportes de Gradle de la versión evaluada.
+Las 281 pruebas unitarias y las 50 instrumentadas se completaron sin fallos, según la ejecución final informada. La suite instrumentada se ejecutó en Pixel Tablet (API 37). Las evidencias se encuentran en [Semana 8](evidencias/semana8/).
 
-La prueba del módulo `app` corresponde a una prueba unitaria básica. La verificación funcional de las interfaces se complementa mediante pruebas manuales en emuladores.
+### Aislamiento de las pruebas instrumentadas
+
+Se actualizaron AndroidX Test y Espresso para resolver la incompatibilidad observada con API 37. También se corrigió una condición de carrera: al asignar un repartidor, el servicio podía recibir una solicitud de detención durante la limpieza de pruebas antes de pasar a primer plano. `SeguimientoPedidosService` adelanta la llamada a `startForeground()` y permite controlar su inicio mediante `inicioHabilitado`. `ReglaDatosLimpios` deshabilita el inicio durante las pruebas que no necesitan seguimiento, restaura la configuración al finalizar y habilita el servicio explícitamente en `SeguimientoPedidosServiceTest` y `ProgresoEntregaTest`. El inicio permanece habilitado por defecto en la aplicación normal. No se eliminaron pruebas ni se redujeron sus aserciones.
 
 ### Ejecución de las pruebas
 
 En Windows:
 
 ```powershell
-.\gradlew.bat :utilidades:test :datos:test :app:testDebugUnitTest --rerun-tasks
+.\gradlew.bat :utilidades:test :datos:test :app:testDebugUnitTest
+.\gradlew.bat :app:connectedDebugAndroidTest
 ```
 
 En Linux o macOS:
 
 ```bash
-./gradlew :utilidades:test :datos:test :app:testDebugUnitTest --rerun-tasks
+./gradlew :utilidades:test :datos:test :app:testDebugUnitTest
+./gradlew :app:connectedDebugAndroidTest
 ```
 
 ### Ubicación de los reportes
@@ -613,9 +763,8 @@ En Linux o macOS:
 utilidades/build/reports/tests/test/index.html
 datos/build/reports/tests/test/index.html
 app/build/reports/tests/testDebugUnitTest/index.html
+app/build/reports/androidTests/connected/debug/index.html
 ```
-
-Los reportes se generan automáticamente después de ejecutar las pruebas.
 
 ## 16. Pruebas manuales y dispositivos
 
@@ -651,8 +800,11 @@ Las evidencias se encuentran organizadas por semana dentro del directorio `evide
 | [Semana 4](evidencias/semana4/) | Configuración de Android Studio, emulador y pantalla de bienvenida |
 | [Semana 5](evidencias/semana5/) | Arquitectura modular, pruebas, funcionalidades y reglas de negocio |
 | [Semana 6](evidencias/semana6/) | Animaciones, menú interactivo, indicadores de progreso, temas visuales y adaptabilidad |
+| [Semana 8](evidencias/semana8/) | Activities, servicio, Content Provider, Broadcast Receiver, intents y pruebas instrumentadas |
 
 ### Cumplimiento de la semana 6
+
+Esta tabla corresponde a la entrega de la semana 6, cuando la app tenía una sola Activity. Las correcciones posteriores están en [Correcciones de las semanas 6 y 7](#correcciones-de-las-semanas-6-y-7).
 
 | Criterio | Implementación | Evidencia |
 |---|---|---|
@@ -669,9 +821,9 @@ PizzeriaApp corresponde a una aplicación académica funcional orientada a demos
 
 Actualmente:
 
-- La información se administra mediante un repositorio local en memoria.
-- No se utiliza una base de datos persistente.
-- Los datos pueden perderse al finalizar completamente el proceso de la aplicación.
+- Los datos se guardan solo en el teléfono, en SQLite, como historial de eventos; no hay un servidor central.
+- La sincronización por Wi-Fi registra qué pedidos se enviarían, pero no se conecta a un servidor real.
+- El seguimiento de entregas simula el avance del repartidor; no usa GPS.
 - El catálogo, inventario inicial y repartidores se encuentran preconfigurados.
 - Las operaciones asíncronas incluyen tiempos de espera controlados con fines demostrativos.
 - La asignación geográfica se basa en comunas predefinidas.
@@ -681,16 +833,15 @@ Estas decisiones permiten concentrar el desarrollo en la arquitectura modular, l
 
 ## 19. Posibles mejoras futuras
 
-- Incorporar persistencia local mediante Room.
+- Migrar la persistencia en SQLite a Room.
 - Integrar un servicio backend mediante una API REST.
 - Implementar autenticación y perfiles de usuario.
 - Incorporar administración dinámica del catálogo y reposición de inventario.
 - Ampliar las zonas de reparto.
-- Incorporar pruebas instrumentadas específicas para las interfaces Compose.
 
 ## 20. Conclusión
 
-PizzeriaApp integra los conocimientos adquiridos durante las experiencias de aprendizaje de Desarrollo de Aplicaciones Móviles I, evolucionando desde una solución de consola desarrollada en Kotlin hacia una aplicación móvil Android con interfaz gráfica, arquitectura modular y gestión reactiva del estado.
+PizzeriaApp integra los conocimientos adquiridos durante las experiencias de aprendizaje de Desarrollo de Aplicaciones Móviles I, evolucionando desde una solución de consola desarrollada en Kotlin hacia una aplicación móvil Android con varias Activities, componentes de Android, persistencia en SQLite, arquitectura modular y ViewModels especializados.
 
 La implementación de animaciones, navegación interactiva, indicadores de progreso y componentes adaptativos permite ofrecer una experiencia de usuario consistente, manteniendo la separación de responsabilidades y la integridad de las reglas de negocio.
 
