@@ -1,6 +1,7 @@
 package com.example.pizzeriaapp.viewmodel
 
 import com.example.pizzeriaapp.datos.modelo.Pedido
+import com.example.pizzeriaapp.datos.modelo.PreferenciasEntrega
 import com.example.pizzeriaapp.datos.repositorio.RepositorioPizzeria
 import com.example.pizzeriaapp.nucleo.ContenedorPizzeria
 import com.example.pizzeriaapp.ui.estado.ResultadoOperacion
@@ -66,6 +67,37 @@ class ConsultaViewModel(
             ResultadoOperacion.Exito(
                 "Repartidor ${repartidor.nombre} asignado al pedido #$idPedido."
             )
+        }
+    }
+
+    /** Cambia las preferencias de entrega (solo antes de que salga a reparto). */
+    fun actualizarPreferencias(idPedido: Int, preferencias: PreferenciasEntrega) {
+
+        ejecutarOperacion("Guardando preferencias...") {
+
+            try {
+                repositorio.actualizarPreferenciasEntrega(idPedido, preferencias)
+                ResultadoOperacion.Exito("Preferencias del pedido #$idPedido actualizadas.")
+            } catch (e: IllegalArgumentException) {
+                ResultadoOperacion.Error(e.message ?: "No se pudieron cambiar las preferencias.")
+            }
+        }
+    }
+
+    /**
+     * Elimina un pedido. Solo se permite en preparación (devuelve el stock)
+     * o ya cerrado (entregado, cancelado o rechazado).
+     */
+    fun eliminarPedido(idPedido: Int) {
+
+        ejecutarOperacion("Eliminando pedido...") {
+
+            try {
+                repositorio.eliminarPedido(idPedido)
+                ResultadoOperacion.Exito("Pedido #$idPedido eliminado.")
+            } catch (e: IllegalStateException) {
+                ResultadoOperacion.Error(e.message ?: "No se puede eliminar el pedido.")
+            }
         }
     }
 

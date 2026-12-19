@@ -52,7 +52,7 @@ class PedidosProviderTest {
             cursor.moveToFirst()
 
             assertEquals(idAna, cursor.getInt(cursor.getColumnIndexOrThrow(Columnas.ID)))
-            assertEquals("Ana Pérez", cursor.getString(cursor.getColumnIndexOrThrow(Columnas.CLIENTE)))
+            assertEquals("Ana P.", cursor.getString(cursor.getColumnIndexOrThrow(Columnas.CLIENTE)))
             assertEquals("En preparación", cursor.getString(cursor.getColumnIndexOrThrow(Columnas.ESTADO)))
             assertEquals(2, cursor.getInt(cursor.getColumnIndexOrThrow(Columnas.CANTIDAD_TOTAL)))
 
@@ -72,7 +72,7 @@ class PedidosProviderTest {
 
             cursor.moveToFirst()
 
-            assertEquals("Luis Soto", cursor.getString(cursor.getColumnIndexOrThrow(Columnas.CLIENTE)))
+            assertEquals("Luis S.", cursor.getString(cursor.getColumnIndexOrThrow(Columnas.CLIENTE)))
             assertEquals("En camino", cursor.getString(cursor.getColumnIndexOrThrow(Columnas.ESTADO)))
             assertNotNull(cursor.getString(cursor.getColumnIndexOrThrow(Columnas.REPARTIDOR)))
         }
@@ -100,6 +100,21 @@ class PedidosProviderTest {
 
         assertThrows(IllegalArgumentException::class.java) {
             resolver.query(PedidosContract.URI_PEDIDOS, arrayOf("contrasena"), null, null, null)?.close()
+        }
+    }
+
+    @Test
+    fun noComparteDatosPersonalesDelCliente() {
+
+        // Retroalimentación semana 8: correo, teléfono y dirección ya no se exponen.
+        listOf("correo", "telefono", "direccion").forEach { columna ->
+            assertThrows(IllegalArgumentException::class.java) {
+                resolver.query(PedidosContract.URI_PEDIDOS, arrayOf(columna), null, null, null)?.close()
+            }
+        }
+
+        resolver.query(PedidosContract.URI_PEDIDOS, null, null, null, null)!!.use { cursor ->
+            assertTrue(cursor.columnNames.none { it in setOf("correo", "telefono", "direccion") })
         }
     }
 

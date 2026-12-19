@@ -6,7 +6,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 
 /**
  * Pantallas de la app. Desde la semana 8 cada una es una Activity distinta
- * y se abre con un intent explícito (ver [Navegador]).
+ * y se abre con un intent explícito (ver [Navegador]). En la semana 9 se
+ * agrega el historial de actividades (bitácora).
  */
 enum class Pantalla(
     val titulo: String,
@@ -19,5 +20,6 @@ enum class Pantalla(
     NUEVO_PEDIDO("Nuevo pedido", Icons.Default.ShoppingCart),
     PEDIDOS("Pedidos", Icons.Default.ReceiptLong),
     INVENTARIO("Inventario", Icons.Default.Inventory2),
-    REPARTIDORES("Repartidores", Icons.Default.DeliveryDining)
+    REPARTIDORES("Repartidores", Icons.Default.DeliveryDining),
+    HISTORIAL("Historial de actividades", Icons.Default.History)
 }

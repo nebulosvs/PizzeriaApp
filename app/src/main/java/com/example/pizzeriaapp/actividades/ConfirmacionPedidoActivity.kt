@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.example.pizzeriaapp.datos.autenticacion.Rol
 import com.example.pizzeriaapp.intents.CompartirPedido
 import com.example.pizzeriaapp.ui.estado.PizzeriaUiState
 import com.example.pizzeriaapp.ui.navegacion.Navegador
@@ -33,6 +34,15 @@ class ConfirmacionPedidoActivity : ActividadPizzeria<ConsultaViewModel>() {
     override val pantalla = Pantalla.PEDIDOS
 
     override val titulo = "Confirmación del pedido"
+
+    /** Un cliente también puede ver la confirmación, pero solo de sus pedidos. */
+    override val rolesPermitidos = setOf(Rol.ADMINISTRADOR, Rol.PERSONAL, Rol.CLIENTE)
+
+    override val muestraMenuPersonal: Boolean
+        get() = sesion?.rol != Rol.CLIENTE
+
+    private val esCliente: Boolean
+        get() = sesion?.rol == Rol.CLIENTE
 
     /** Id del pedido que se muestra; `null` si el enlace no es válido. */
     private var idPedido by mutableStateOf<Int?>(null)
@@ -60,7 +70,7 @@ class ConfirmacionPedidoActivity : ActividadPizzeria<ConsultaViewModel>() {
 
         val pedido = id?.let { buscado ->
             estado.pedidos.find { it.idPedido == buscado }
-        }
+        }?.takeIf { !esCliente || it.cliente.correo == sesion?.correo }
 
         ConfirmacionPedidoScreen(
             idPedido = id,
@@ -68,7 +78,11 @@ class ConfirmacionPedidoActivity : ActividadPizzeria<ConsultaViewModel>() {
             repartidor = id?.let { estado.asignaciones[it] },
             cargando = estado.cargando,
             onVerPedidos = {
-                startActivity(Navegador.intentPedidos(this@ConfirmacionPedidoActivity))
+                if (esCliente) {
+                    startActivity(Intent(this@ConfirmacionPedidoActivity, PortalClienteActivity::class.java))
+                } else {
+                    startActivity(Navegador.intentPedidos(this@ConfirmacionPedidoActivity))
+                }
                 finish()
             },
             onCompartir = {
@@ -90,7 +104,11 @@ class ConfirmacionPedidoActivity : ActividadPizzeria<ConsultaViewModel>() {
     override fun volver() {
 
         if (isTaskRoot) {
-            startActivity(Navegador.intentPara(this, Pantalla.INICIO))
+            if (esCliente) {
+                startActivity(Intent(this, PortalClienteActivity::class.java))
+            } else {
+                startActivity(Navegador.intentPara(this, Pantalla.INICIO))
+            }
         }
 
         finish()

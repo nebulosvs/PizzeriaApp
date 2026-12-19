@@ -14,8 +14,14 @@ class Pedido(
     val tasaImpuesto: Double = 0.19,
     val fechaPedido: LocalDate = LocalDate.now(),
     val fechaInicioPromocion: LocalDate? = null,
-    val fechaFinPromocion: LocalDate? = null
+    val fechaFinPromocion: LocalDate? = null,
+    val tamano: TamanoPizza = TamanoPizza.MEDIANA,
+    preferencias: PreferenciasEntrega = PreferenciasEntrega()
 ) {
+
+    /** Preferencias de entrega; se pueden cambiar mientras el pedido no sale. */
+    var preferencias: PreferenciasEntrega = preferencias
+        private set
 
     val productos: List<Producto>
 
@@ -25,6 +31,17 @@ class Pedido(
         private set
 
     companion object {
+
+        /** Estados en los que el pedido sigue en curso. */
+        val ESTADOS_ACTIVOS = setOf("En preparación", "Listo", "En camino")
+
+        /** Estados desde los que el pedido se puede eliminar. */
+        val ESTADOS_ELIMINABLES = setOf(
+            "En preparación",
+            "Entregado",
+            "Cancelado",
+            "Rechazado"
+        )
 
         val ESTADOS_VALIDOS = setOf(
             "En preparación",
@@ -124,7 +141,7 @@ class Pedido(
 
         return productos.indices.sumOf { indice ->
             productos[indice].precio * cantidades[indice]
-        }
+        } * tamano.factorPrecio
     }
 
     fun calcularDescuento(): Double {
@@ -148,7 +165,7 @@ class Pedido(
                     fechaActual = fechaPedido,
                     fechaInicio = fechaInicioPromocion,
                     fechaFin = fechaFinPromocion
-                )
+                ) * tamano.factorPrecio
             } else {
                 0.0
             }
@@ -202,6 +219,19 @@ class Pedido(
         estado = nuevoEstado
     }
 
+    /**
+     * Cambia las preferencias de entrega. Solo se permite antes de que el
+     * pedido salga a reparto.
+     */
+    fun actualizarPreferencias(nuevas: PreferenciasEntrega) {
+
+        require(estado == "En preparación" || estado == "Listo") {
+            "Solo se pueden cambiar las preferencias antes de que el pedido salga a reparto."
+        }
+
+        preferencias = nuevas
+    }
+
     fun asignarIdentificador(id: Int): Pedido {
 
         require(idPedido == null) {
@@ -221,7 +251,9 @@ class Pedido(
             tasaImpuesto = tasaImpuesto,
             fechaPedido = fechaPedido,
             fechaInicioPromocion = fechaInicioPromocion,
-            fechaFinPromocion = fechaFinPromocion
+            fechaFinPromocion = fechaFinPromocion,
+            tamano = tamano,
+            preferencias = preferencias
         )
     }
 
@@ -257,6 +289,10 @@ class Pedido(
             "Los períodos promocionales deben coincidir."
         }
 
+        require(tamano == otro.tamano) {
+            "Los pedidos deben tener el mismo tamaño de pizza."
+        }
+
         return Pedido(
             idPedido = null,
             cliente = cliente,
@@ -266,7 +302,9 @@ class Pedido(
             tasaImpuesto = tasaImpuesto,
             fechaPedido = fechaPedido,
             fechaInicioPromocion = fechaInicioPromocion,
-            fechaFinPromocion = fechaFinPromocion
+            fechaFinPromocion = fechaFinPromocion,
+            tamano = tamano,
+            preferencias = preferencias
         )
     }
 
@@ -279,6 +317,8 @@ class Pedido(
             )
 
             appendLine("Cliente: ${cliente.nombre}")
+            appendLine("Tamaño: ${tamano.nombre}")
+            appendLine("Entrega: ${preferencias.descripcion()}")
 
             appendLine("\nProductos:")
 

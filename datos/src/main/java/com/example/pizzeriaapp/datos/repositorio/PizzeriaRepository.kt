@@ -2,7 +2,10 @@ package com.example.pizzeriaapp.datos.repositorio
 
 import com.example.pizzeriaapp.datos.modelo.Cliente
 import com.example.pizzeriaapp.datos.modelo.Pedido
+import com.example.pizzeriaapp.datos.modelo.FranjaHoraria
 import com.example.pizzeriaapp.datos.modelo.Pizza
+import com.example.pizzeriaapp.datos.modelo.PreferenciasEntrega
+import com.example.pizzeriaapp.datos.modelo.TamanoPizza
 import com.example.pizzeriaapp.datos.modelo.Producto
 import com.example.pizzeriaapp.datos.modelo.Repartidor
 import com.example.pizzeriaapp.datos.modelo.ResumenPizzeria
@@ -148,11 +151,59 @@ class PizzeriaRepository(
                 contacto = cliente.contacto,
                 direccion = cliente.direccion,
                 correo = cliente.correo,
-                comuna = cliente.comuna.name
+                comuna = cliente.comuna.name,
+                preferencias = cliente.preferencias
             )
         )
 
         return cliente
+    }
+
+    @Synchronized
+    override fun actualizarCliente(cliente: Cliente): Cliente {
+
+        requireNotNull(clientes[cliente.correo]) {
+            "No existe un cliente con el correo ${cliente.correo}."
+        }
+
+        clientes[cliente.correo] = cliente
+
+        // Si no se puede guardar, notificarCambio reconstruye el estado.
+        notificarCambio(
+            EventoPizzeria.ClienteActualizado(
+                correo = cliente.correo,
+                nombre = cliente.nombre,
+                contacto = cliente.contacto,
+                direccion = cliente.direccion,
+                comuna = cliente.comuna.name,
+                preferencias = cliente.preferencias
+            )
+        )
+
+        return cliente
+    }
+
+    @Synchronized
+    override fun eliminarCliente(correo: String) {
+
+        val correoNormalizado = Validaciones.normalizarCorreo(correo)
+
+        requireNotNull(clientes[correoNormalizado]) {
+            "No existe un cliente con el correo $correoNormalizado."
+        }
+
+        val enCurso = pedidoService.obtenerPedidos().count {
+            it.cliente.correo == correoNormalizado &&
+                    it.estado in Pedido.ESTADOS_ACTIVOS
+        }
+
+        check(enCurso == 0) {
+            "No se puede eliminar: el cliente tiene $enCurso pedido(s) en curso."
+        }
+
+        clientes.remove(correoNormalizado)
+
+        notificarCambio(EventoPizzeria.ClienteEliminado(correoNormalizado))
     }
 
     @Synchronized
@@ -207,7 +258,9 @@ class PizzeriaRepository(
         cantidades: List<Int>,
         fechaPedido: LocalDate,
         fechaInicioPromocion: LocalDate?,
-        fechaFinPromocion: LocalDate?
+        fechaFinPromocion: LocalDate?,
+        tamano: TamanoPizza,
+        preferencias: PreferenciasEntrega
     ): Pedido {
 
         val cliente = requireNotNull(
@@ -232,7 +285,9 @@ class PizzeriaRepository(
             cantidades = cantidades,
             fechaPedido = fechaPedido,
             fechaInicioPromocion = fechaInicioPromocion,
-            fechaFinPromocion = fechaFinPromocion
+            fechaFinPromocion = fechaFinPromocion,
+            tamano = tamano,
+            preferencias = preferencias
         )
     }
 
@@ -271,7 +326,9 @@ class PizzeriaRepository(
             cantidades = borrador.cantidades,
             fechaPedido = borrador.fechaPedido,
             fechaInicioPromocion = borrador.fechaInicioPromocion,
-            fechaFinPromocion = borrador.fechaFinPromocion
+            fechaFinPromocion = borrador.fechaFinPromocion,
+            tamano = borrador.tamano,
+            preferencias = borrador.preferencias
         )
 
         val stockSuficiente =
@@ -394,6 +451,59 @@ class PizzeriaRepository(
         notificarCambio(EventoPizzeria.PedidoCancelado(id))
 
         return pedido
+    }
+
+    @Synchronized
+    override fun actualizarPreferenciasEntrega(
+        id: Int,
+        preferencias: PreferenciasEntrega
+    ): Pedido {
+
+        val pedido = obtenerPedidoObligatorio(id)
+
+        val anteriores = pedido.preferencias
+
+        pedido.actualizarPreferencias(preferencias)
+
+        try {
+            notificarCambio(
+                EventoPizzeria.PreferenciasActualizadas(
+                    idPedido = id,
+                    instrucciones = preferencias.instrucciones,
+                    sinContacto = preferencias.sinContacto,
+                    franjaHoraria = preferencias.franjaHoraria.name
+                )
+            )
+        } catch (e: ErrorPersistencia) {
+            // El estado ya se reconstruyó; se deja también el objeto intacto.
+            runCatching { pedido.actualizarPreferencias(anteriores) }
+            throw e
+        }
+
+        return pedido
+    }
+
+    @Synchronized
+    override fun eliminarPedido(id: Int) {
+
+        val pedido = obtenerPedidoObligatorio(id)
+
+        check(pedido.estado in Pedido.ESTADOS_ELIMINABLES) {
+            "No se puede eliminar un pedido ${pedido.estado.lowercase()}: " +
+                    "primero debe entregarse o cancelarse."
+        }
+
+        // Un pedido en preparación se cancela primero para devolver su stock.
+        if (pedido.estado == "En preparación" && id in pedidosConStockReservado) {
+            pedido.cambiarEstado("Cancelado")
+            inventarioService.devolverIngredientes(pedido)
+        }
+
+        pedidosConStockReservado.remove(id)
+
+        pedidoService.eliminarPedido(id)
+
+        notificarCambio(EventoPizzeria.PedidoEliminado(id))
     }
 
     // Gestión del inventario
@@ -606,9 +716,34 @@ class PizzeriaRepository(
                     contacto = evento.contacto,
                     direccion = evento.direccion,
                     correo = evento.correo,
-                    comuna = Comuna.valueOf(evento.comuna)
+                    comuna = Comuna.valueOf(evento.comuna),
+                    preferencias = evento.preferencias
                 )
             )
+
+            is EventoPizzeria.ClienteActualizado -> actualizarCliente(
+                Cliente(
+                    nombre = evento.nombre,
+                    contacto = evento.contacto,
+                    direccion = evento.direccion,
+                    correo = evento.correo,
+                    comuna = Comuna.valueOf(evento.comuna),
+                    preferencias = evento.preferencias
+                )
+            )
+
+            is EventoPizzeria.ClienteEliminado -> eliminarCliente(evento.correo)
+
+            is EventoPizzeria.PreferenciasActualizadas -> actualizarPreferenciasEntrega(
+                evento.idPedido,
+                PreferenciasEntrega(
+                    instrucciones = evento.instrucciones,
+                    sinContacto = evento.sinContacto,
+                    franjaHoraria = FranjaHoraria.desdeCodigo(evento.franjaHoraria)
+                )
+            )
+
+            is EventoPizzeria.PedidoEliminado -> eliminarPedido(evento.idPedido)
 
             is EventoPizzeria.PedidoRegistrado -> registrarPedido(recrearPedido(evento))
 

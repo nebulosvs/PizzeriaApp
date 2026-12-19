@@ -3,10 +3,12 @@ package com.example.pizzeriaapp.ui.componentes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.LocalPizza
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.*
@@ -26,6 +28,10 @@ import com.example.pizzeriaapp.ui.theme.gradientePrincipal
  *
  * @param onVolver si no es `null`, se muestra una flecha para volver y el
  * menú pasa al lado derecho de la barra.
+ * @param usuario nombre de quien inició sesión (semana 9), se muestra en el menú.
+ * @param onCerrarSesion si no es `null`, el menú termina con "Cerrar sesión".
+ * @param mostrarMenu `false` oculta las pantallas del personal (portal del
+ * cliente); el menú queda solo con la sesión.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -34,7 +40,10 @@ fun BarraSuperior(
     navegacionHabilitada: Boolean,
     onNavegar: (Pantalla) -> Unit,
     onVolver: (() -> Unit)? = null,
-    titulo: String = pantallaActual.titulo
+    titulo: String = pantallaActual.titulo,
+    usuario: String? = null,
+    onCerrarSesion: (() -> Unit)? = null,
+    mostrarMenu: Boolean = true
 ) {
 
     var menuExpandido by remember {
@@ -73,7 +82,16 @@ fun BarraSuperior(
                 }
             ) {
 
-                Pantalla.entries.forEach { pantalla ->
+                if (usuario != null) {
+                    Text(
+                        text = "Sesión: $usuario",
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                    HorizontalDivider()
+                }
+
+                Pantalla.entries.filter { mostrarMenu }.forEach { pantalla ->
 
                     val seleccionada =
                         pantalla == pantallaActual
@@ -132,6 +150,27 @@ fun BarraSuperior(
                         onClick = {
                             menuExpandido = false
                             onNavegar(pantalla)
+                        }
+                    )
+                }
+
+                if (onCerrarSesion != null) {
+
+                    HorizontalDivider()
+
+                    DropdownMenuItem(
+                        modifier = Modifier.testTag("menu_cerrar_sesion"),
+                        text = { Text("Cerrar sesión") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Logout,
+                                contentDescription = null
+                            )
+                        },
+                        enabled = navegacionHabilitada,
+                        onClick = {
+                            menuExpandido = false
+                            onCerrarSesion()
                         }
                     )
                 }

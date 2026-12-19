@@ -5,9 +5,44 @@ Aplicación móvil Android desarrollada en Kotlin y Jetpack Compose para la gest
 
 El sistema permite administrar clientes, consultar productos, registrar pedidos, controlar el inventario y gestionar la asignación de repartidores, integrando reglas de negocio, validaciones, programación orientada a objetos y una interfaz gráfica moderna y adaptativa.
 
-Proyecto desarrollado para la asignatura **Desarrollo de Aplicaciones Móviles I (PMY2201)** de Duoc UC, correspondiente a las actividades de las semanas 4, 5, 6, 7 y 8.
+Proyecto desarrollado para la asignatura **Desarrollo de Aplicaciones Móviles I (PMY2201)** de Duoc UC, correspondiente a las actividades de las semanas 4 a 9.
 
-Las secciones 1 a 20 describen la base construida en las semanas 4 a 6, actualizada al estado actual del código. Lo nuevo de la semana 8 está en la sección siguiente, y las correcciones de las semanas 6 y 7 en [Correcciones de las semanas 6 y 7](#correcciones-de-las-semanas-6-y-7).
+Las secciones 1 a 20 describen la base construida en las semanas 4 a 6, actualizada al estado actual del código. Lo nuevo de las semanas 9 y 8 está en las dos secciones siguientes, y las correcciones de las semanas 6 y 7 en [Correcciones de las semanas 6 y 7](#correcciones-de-las-semanas-6-y-7).
+
+## Semana 9: evaluación final (EFT)
+
+La semana 9 agrega inicio de sesión con recuperación de contraseña, CRUD completo de clientes y pedidos (con tamaño y preferencias de entrega), filtros y orden, historial de actividades, notificaciones automáticas y un portal para clientes. También aplica la retroalimentación de la semana 8 (`goAsync()` en el receptor, registro de excepciones al finalizar entregas y menos datos personales en el Content Provider).
+
+El detalle, la tabla de cobertura de la pauta, los pasos para generar el APK, las cuentas de demostración y el guion del video están en [docs/SEMANA9.md](docs/SEMANA9.md).
+
+Cuentas de demostración (ficticias): `admin@pizzeria.example` y `cocina@pizzeria.example`, ambas con la contraseña `Pizzeria2026`.
+
+### Resultados y alcance de la EFT
+
+Los reportes incluidos en la copia de semana 9 registran **400 pruebas aprobadas**: 346 unitarias (318 de datos, 27 de utilidades y 1 de app) y 54 instrumentadas. La validación manual final, la grabación en Kaltura y la instalación limpia del APK quedan pendientes.
+
+La autenticación es local: PBKDF2 con sal protege las contraseñas almacenadas, pero el código de recuperación se entrega en el mismo dispositivo y no acredita identidad por un canal independiente. Las notificaciones son locales, no push remotas. El Content Provider minimiza los datos personales, pero su permiso de lectura no equivale a autorización por cliente.
+
+## Evidencias previstas de la semana 9
+
+Las evidencias de la semana 9 incluyen 14 capturas de pantalla que documentan las funcionalidades implementadas y los resultados de las pruebas automatizadas.
+
+| Archivo previsto | Contenido |
+|---|---|
+| `01-inicio-sesion.PNG` | Inicio de sesión |
+| `02-credenciales-invalidas.PNG` | Acceso fallido |
+| `03-recuperacion-contrasena.PNG` | Restablecimiento de contraseña |
+| `04-menu-personal.PNG` | Menú autorizado |
+| `05-gestion-clientes.PNG` | Gestión de clientes |
+| `06-registro-pedido.PNG` | Tamaño y preferencias de entrega |
+| `07-filtros-pedidos.PNG` | Filtros y orden |
+| `08-historial-actividades.PNG` | Bitácora |
+| `09-notificaciones.PNG` | Avisos automáticos |
+| `10-portal-cliente.PNG` | Portal del cliente |
+| `11a-pruebas-unitarias-datos.PNG` | 318 pruebas de datos |
+| `11b-pruebas-unitarias-utilidades.PNG` | 27 pruebas de utilidades |
+| `11c-pruebas-unitarias-app.PNG` | 1 prueba de app |
+| `12-pruebas-instrumentadas.PNG` | 54 pruebas instrumentadas |
 
 ## Semana 8: componentes de Android, interfaz e intents
 
@@ -684,9 +719,9 @@ Las demás pantallas mantienen una distribución desplazable, permitiendo consul
 6. Seleccionar la configuración de ejecución `app`.
 7. Presionar el botón Run.
 
-La aplicación se iniciará mostrando los indicadores de carga y luego el menú principal. En Android 13 o superior pide el permiso de notificaciones.
+La aplicación se iniciará en la pantalla de acceso. Tras autenticar al usuario, se abre el menú del personal o el portal del cliente según su rol. En Android 13 o superior pide el permiso de notificaciones.
 
-No requiere credenciales, claves de API ni configuración de servicios externos.
+Requiere credenciales locales (ver cuentas de demostración de semana 9), pero no claves de API ni servicios externos.
 
 ### Compilación desde la terminal
 
@@ -730,12 +765,13 @@ Las pruebas verifican:
 | Módulo | Tipo | Pruebas |
 |---|---|---:|
 | `utilidades` | Unitarias | 27 |
-| `datos` | Unitarias | 253 |
+| `datos` | Unitarias | 318 |
 | `app` | Unitarias | 1 |
-| `app` | Instrumentadas | 50 |
-| **Total** | | **331** |
+| `app` | Instrumentadas | 54 |
+| **Total** | | **400** |
 
-Las 281 pruebas unitarias y las 50 instrumentadas se completaron sin fallos, según la ejecución final informada. La suite instrumentada se ejecutó en Pixel Tablet (API 37). Las evidencias se encuentran en [Semana 8](evidencias/semana8/).
+Los reportes de semana 9 registran 346 pruebas unitarias y 54 instrumentadas sin fallos. Los resultados de semana 8 se conservan como evidencia histórica.
+Las evidencias de la EFT están disponibles en [evidencias/semana9](evidencias/semana9/LEEME.md).
 
 ### Aislamiento de las pruebas instrumentadas
 

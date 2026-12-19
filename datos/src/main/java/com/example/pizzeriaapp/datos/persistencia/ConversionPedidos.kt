@@ -1,6 +1,9 @@
 package com.example.pizzeriaapp.datos.persistencia
 
+import com.example.pizzeriaapp.datos.modelo.FranjaHoraria
 import com.example.pizzeriaapp.datos.modelo.Pedido
+import com.example.pizzeriaapp.datos.modelo.PreferenciasEntrega
+import com.example.pizzeriaapp.datos.modelo.TamanoPizza
 import com.example.pizzeriaapp.datos.repositorio.RepositorioPizzeria
 import java.time.LocalDate
 
@@ -18,7 +21,21 @@ fun Pedido.aDatosRegistro(): EventoPizzeria.PedidoRegistrado {
         cantidades = cantidades,
         fechaPedido = fechaPedido.toString(),
         inicioPromocion = fechaInicioPromocion?.toString(),
-        finPromocion = fechaFinPromocion?.toString()
+        finPromocion = fechaFinPromocion?.toString(),
+        tamano = tamano.name,
+        instrucciones = preferencias.instrucciones,
+        sinContacto = preferencias.sinContacto,
+        franjaHoraria = preferencias.franjaHoraria.name
+    )
+}
+
+/** Preferencias de entrega guardadas en [datos]. */
+fun EventoPizzeria.PedidoRegistrado.preferenciasEntrega(): PreferenciasEntrega {
+
+    return PreferenciasEntrega(
+        instrucciones = instrucciones,
+        sinContacto = sinContacto,
+        franjaHoraria = FranjaHoraria.desdeCodigo(franjaHoraria)
     )
 }
 
@@ -45,6 +62,8 @@ fun RepositorioPizzeria.recrearPedido(
         cantidades = datos.cantidades,
         fechaPedido = LocalDate.parse(datos.fechaPedido),
         fechaInicioPromocion = datos.inicioPromocion?.let { LocalDate.parse(it) },
-        fechaFinPromocion = datos.finPromocion?.let { LocalDate.parse(it) }
+        fechaFinPromocion = datos.finPromocion?.let { LocalDate.parse(it) },
+        tamano = TamanoPizza.desdeCodigo(datos.tamano),
+        preferencias = datos.preferenciasEntrega()
     )
 }

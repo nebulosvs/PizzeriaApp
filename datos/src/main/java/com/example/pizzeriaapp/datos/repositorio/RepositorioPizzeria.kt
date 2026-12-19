@@ -2,9 +2,11 @@ package com.example.pizzeriaapp.datos.repositorio
 
 import com.example.pizzeriaapp.datos.modelo.Cliente
 import com.example.pizzeriaapp.datos.modelo.Pedido
+import com.example.pizzeriaapp.datos.modelo.PreferenciasEntrega
 import com.example.pizzeriaapp.datos.modelo.Producto
 import com.example.pizzeriaapp.datos.modelo.Repartidor
 import com.example.pizzeriaapp.datos.modelo.ResumenPizzeria
+import com.example.pizzeriaapp.datos.modelo.TamanoPizza
 import java.time.LocalDate
 
 /**
@@ -30,6 +32,19 @@ interface RepositorioPizzeria {
 
     fun buscarClientePorCorreo(correo: String): Cliente?
 
+    /**
+     * Reemplaza los datos del cliente que tiene el mismo correo (semana 9).
+     * Los pedidos ya registrados conservan los datos con que se hicieron.
+     */
+    fun actualizarCliente(cliente: Cliente): Cliente
+
+    /**
+     * Elimina al cliente (semana 9).
+     *
+     * @throws IllegalStateException si tiene pedidos en curso.
+     */
+    fun eliminarCliente(correo: String)
+
     // Catálogo
 
     fun obtenerProductos(): List<Producto>
@@ -45,7 +60,9 @@ interface RepositorioPizzeria {
         cantidades: List<Int>,
         fechaPedido: LocalDate = LocalDate.now(),
         fechaInicioPromocion: LocalDate? = null,
-        fechaFinPromocion: LocalDate? = null
+        fechaFinPromocion: LocalDate? = null,
+        tamano: TamanoPizza = TamanoPizza.MEDIANA,
+        preferencias: PreferenciasEntrega = PreferenciasEntrega()
     ): Pedido
 
     /** Registra el borrador; queda "Rechazado" si no hay stock. */
@@ -63,6 +80,15 @@ interface RepositorioPizzeria {
     fun marcarPedidoListo(id: Int): Pedido
 
     fun cancelarPedido(id: Int): Pedido
+
+    /** Cambia las preferencias de entrega antes de que el pedido salga (semana 9). */
+    fun actualizarPreferenciasEntrega(id: Int, preferencias: PreferenciasEntrega): Pedido
+
+    /**
+     * Elimina el pedido (semana 9). Un pedido en preparación devuelve sus
+     * ingredientes; uno listo o en camino no se puede eliminar.
+     */
+    fun eliminarPedido(id: Int)
 
     // Inventario
 

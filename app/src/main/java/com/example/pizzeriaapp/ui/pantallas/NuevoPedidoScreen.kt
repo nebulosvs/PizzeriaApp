@@ -17,12 +17,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.pizzeriaapp.datos.modelo.Cliente
 import com.example.pizzeriaapp.datos.modelo.Pedido
+import com.example.pizzeriaapp.datos.modelo.PreferenciasEntrega
+import com.example.pizzeriaapp.datos.modelo.TamanoPizza
 import com.example.pizzeriaapp.datos.modelo.Producto
 import com.example.pizzeriaapp.datos.modelo.calcularCapacidad
 import com.example.pizzeriaapp.datos.modelo.calcularIngredientesFaltantes
 import com.example.pizzeriaapp.datos.modelo.calcularIngredientesRequeridos
 import com.example.pizzeriaapp.datos.utils.ConfiguracionPromocional
+import com.example.pizzeriaapp.ui.componentes.EditorPreferencias
 import com.example.pizzeriaapp.ui.componentes.SeccionBorradores
+import com.example.pizzeriaapp.ui.componentes.SelectorTamano
 import com.example.pizzeriaapp.ui.estado.BorradorPedidoUi
 import com.example.pizzeriaapp.utilidades.Validaciones
 import java.text.NumberFormat
@@ -39,8 +43,8 @@ fun NuevoPedidoScreen(
     mensajeExito: String?,
     mensajeError: String?,
     borradores: List<BorradorPedidoUi>,
-    onRegistrarPedido: (String, List<Producto>, List<Int>) -> Unit,
-    onGuardarBorrador: (String, List<Producto>, List<Int>) -> Unit,
+    onRegistrarPedido: (String, List<Producto>, List<Int>, TamanoPizza, PreferenciasEntrega) -> Unit,
+    onGuardarBorrador: (String, List<Producto>, List<Int>, TamanoPizza, PreferenciasEntrega) -> Unit,
     onCombinarBorradores: (Int, Int) -> Unit,
     onEliminarBorrador: (Int) -> Unit,
     onRegistrarBorrador: (Int) -> Unit,
@@ -62,6 +66,17 @@ fun NuevoPedidoScreen(
 
     val cantidades = remember {
         mutableStateMapOf<Producto, String>()
+    }
+
+    // Semana 9: tamaño de la pizza y preferencias de entrega.
+    var codigoTamano by rememberSaveable {
+        mutableStateOf(TamanoPizza.MEDIANA.name)
+    }
+
+    val tamano = TamanoPizza.desdeCodigo(codigoTamano)
+
+    var preferencias by remember {
+        mutableStateOf(PreferenciasEntrega())
     }
 
     val formatoMoneda = remember {
@@ -104,7 +119,9 @@ fun NuevoPedidoScreen(
             cantidades = cantidadesSeleccionadas,
             fechaPedido = LocalDate.now(),
             fechaInicioPromocion = ConfiguracionPromocional.fechaInicio,
-            fechaFinPromocion = ConfiguracionPromocional.fechaFin
+            fechaFinPromocion = ConfiguracionPromocional.fechaFin,
+            tamano = tamano,
+            preferencias = preferencias
         )
 
     } else {
@@ -129,6 +146,8 @@ fun NuevoPedidoScreen(
 
                 correoSeleccionado = ""
                 cantidades.clear()
+                codigoTamano = TamanoPizza.MEDIANA.name
+                preferencias = PreferenciasEntrega()
                 registroPendiente = false
 
             } else if (mensajeError != null) {
@@ -451,6 +470,37 @@ fun NuevoPedidoScreen(
             }
         }
 
+        // Tamaño y preferencias de entrega (semana 9)
+
+        Card(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+
+                Text(
+                    text = "Tamaño y entrega",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+
+                SelectorTamano(
+                    seleccionado = tamano,
+                    onCambio = { codigoTamano = it.name },
+                    habilitado = !cargando && !registroPendiente
+                )
+
+                EditorPreferencias(
+                    preferencias = preferencias,
+                    onCambio = { preferencias = it },
+                    habilitado = !cargando && !registroPendiente
+                )
+            }
+        }
+
         // Resumen económico
 
         Text(
@@ -637,7 +687,9 @@ fun NuevoPedidoScreen(
                     onRegistrarPedido(
                         correoSeleccionado,
                         productosSeleccionados,
-                        cantidadesSeleccionadas
+                        cantidadesSeleccionadas,
+                        tamano,
+                        preferencias
                     )
                 }
             },
@@ -668,7 +720,9 @@ fun NuevoPedidoScreen(
                 onGuardarBorrador(
                     correoSeleccionado,
                     productosSeleccionados,
-                    cantidadesSeleccionadas
+                    cantidadesSeleccionadas,
+                    tamano,
+                    preferencias
                 )
             },
             enabled =
@@ -694,6 +748,8 @@ fun NuevoPedidoScreen(
 
                 correoSeleccionado = ""
                 cantidades.clear()
+                codigoTamano = TamanoPizza.MEDIANA.name
+                preferencias = PreferenciasEntrega()
             },
             enabled = !cargando && !registroPendiente,
             modifier = Modifier.fillMaxWidth()

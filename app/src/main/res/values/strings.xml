@@ -10,6 +10,8 @@
     <string name="titulo_inventario">Inventario</string>
     <string name="titulo_resumen">Resumen</string>
     <string name="titulo_confirmacion">Confirmación del pedido</string>
+    <string name="titulo_historial">Historial de actividades</string>
+    <string name="titulo_portal_cliente">Mi cuenta</string>
 
     <!-- Permisos propios del Content Provider -->
     <string name="permiso_leer_pedidos_etiqueta">leer los pedidos de PizzeriaApp</string>

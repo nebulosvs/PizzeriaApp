@@ -15,6 +15,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.pizzeriaapp.R
+import com.example.pizzeriaapp.datos.avisos.Aviso
+import com.example.pizzeriaapp.datos.avisos.TipoAviso
 import com.example.pizzeriaapp.datos.seguimiento.EstadoEntrega
 import com.example.pizzeriaapp.datos.sincronizacion.ResultadoSincronizacion
 import com.example.pizzeriaapp.servicio.SeguimientoPedidosService
@@ -27,6 +29,12 @@ import com.example.pizzeriaapp.utilidades.EnlacesPedido
  * - Canal "seguimiento" (importancia baja): notificación fija del servicio
  *   en primer plano mientras sigue las entregas.
  * - Canal "sincronización": resultado de sincronizar al conectarse al Wi-Fi.
+ * - Canal "avisos" (semana 9): promociones vigentes y stock bajo.
+ * - Canal "cuenta" (semana 9): código para recuperar la contraseña. Simula
+ *   el correo que enviaría un servidor real.
+ *
+ * Desde la semana 9 el canal "pedidos" también avisa cuando el pedido se
+ * recibe, se rechaza, está listo, se cancela o está por llegar.
  *
  * Al tocar una notificación de pedido se abre su confirmación con el
  * enlace `pizzeriaapp://pedido/{id}`, el mismo que usa el intent filter.
@@ -36,14 +44,19 @@ object Notificaciones {
     const val CANAL_PEDIDOS = "pedidos"
     const val CANAL_SEGUIMIENTO = "seguimiento"
     const val CANAL_SINCRONIZACION = "sincronizacion"
+    const val CANAL_AVISOS = "avisos"
+    const val CANAL_CUENTA = "cuenta"
 
     const val ID_SEGUIMIENTO = 1000
     const val ID_SINCRONIZACION = 1001
+    const val ID_PROMOCION = 1002
+    const val ID_STOCK_BAJO = 1003
+    const val ID_CODIGO_RECUPERACION = 1004
 
     /** Base de los identificadores de notificación por pedido. */
     private const val BASE_ID_PEDIDO = 2000
 
-    /** Crea los tres canales (desde Android 8, minSdk de la app). */
+    /** Crea los canales (desde Android 8, minSdk de la app). */
     fun crearCanales(context: Context) {
 
         val gestor = context.getSystemService(NotificationManager::class.java)
@@ -70,6 +83,20 @@ object Notificaciones {
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
                 description = "Resultado de sincronizar pedidos al conectarse a Wi-Fi."
+            },
+            NotificationChannel(
+                CANAL_AVISOS,
+                "Promociones y avisos",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Promociones vigentes y alertas de stock bajo."
+            },
+            NotificationChannel(
+                CANAL_CUENTA,
+                "Cuenta y seguridad",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Códigos para recuperar la contraseña."
             }
         )
 
@@ -133,7 +160,7 @@ object Notificaciones {
 
         mostrarPedido(
             context = context,
-            entrega = entrega,
+            idPedido = entrega.idPedido,
             titulo = "Pedido #${entrega.idPedido} en camino",
             texto = "El pedido de ${entrega.cliente} va en camino$repartidor."
         )
@@ -144,10 +171,81 @@ object Notificaciones {
 
         mostrarPedido(
             context = context,
-            entrega = entrega,
+            idPedido = entrega.idPedido,
             titulo = "Pedido #${entrega.idPedido} entregado",
             texto = "El pedido de ${entrega.cliente} llegó a su destino."
         )
+    }
+
+    /** Avisa que el repartidor está por llegar (semana 9). */
+    fun mostrarEntregaProxima(context: Context, entrega: EstadoEntrega) {
+
+        mostrarPedido(
+            context = context,
+            idPedido = entrega.idPedido,
+            titulo = "Pedido #${entrega.idPedido} por llegar",
+            texto = "El repartidor está cerca. ${entrega.cliente}, prepárate para recibirlo."
+        )
+    }
+
+    /**
+     * Muestra un aviso automático calculado por
+     * [com.example.pizzeriaapp.datos.avisos.ReglasNotificacion].
+     */
+    fun mostrarAviso(context: Context, aviso: Aviso) {
+
+        val idPedido = aviso.idPedido
+
+        if (aviso.tipo == TipoAviso.ESTADO_PEDIDO && idPedido != null) {
+            mostrarPedido(context, idPedido, aviso.titulo, aviso.texto)
+            return
+        }
+
+        val id = if (aviso.tipo == TipoAviso.PROMOCION) ID_PROMOCION else ID_STOCK_BAJO
+
+        val notificacion = NotificationCompat.Builder(context, CANAL_AVISOS)
+            .setSmallIcon(R.drawable.ic_notificacion_pizza)
+            .setContentTitle(aviso.titulo)
+            .setContentText(aviso.texto)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(aviso.texto))
+            .setCategory(
+                if (aviso.tipo == TipoAviso.PROMOCION) NotificationCompat.CATEGORY_PROMO
+                else NotificationCompat.CATEGORY_STATUS
+            )
+            .setAutoCancel(true)
+            .build()
+
+        publicar(context, id, notificacion)
+    }
+
+    /**
+     * Envía el código de recuperación como notificación (en una app real
+     * llegaría por correo).
+     *
+     * @return `false` si no se pudo mostrar (por ejemplo, sin permiso); la
+     * pantalla entonces lo muestra en un diálogo.
+     */
+    fun mostrarCodigoRecuperacion(
+        context: Context,
+        codigo: String,
+        minutosValidez: Long
+    ): Boolean {
+
+        val texto = "Tu código para PizzeriaApp es $codigo. Vence en $minutosValidez minutos. " +
+                "No lo compartas con nadie."
+
+        val notificacion = NotificationCompat.Builder(context, CANAL_CUENTA)
+            .setSmallIcon(R.drawable.ic_notificacion_pizza)
+            .setContentTitle("Código de recuperación")
+            .setContentText(texto)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(texto))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setTimeoutAfter(minutosValidez * 60_000L)
+            .setAutoCancel(true)
+            .build()
+
+        return publicar(context, ID_CODIGO_RECUPERACION, notificacion)
     }
 
     /** Informa cuántos pedidos se sincronizaron. */
@@ -180,7 +278,7 @@ object Notificaciones {
 
     private fun mostrarPedido(
         context: Context,
-        entrega: EstadoEntrega,
+        idPedido: Int,
         titulo: String,
         texto: String
     ) {
@@ -189,12 +287,12 @@ object Notificaciones {
         // lo atiende el intent filter de ConfirmacionPedidoActivity.
         val abrirPedido = Intent(
             Intent.ACTION_VIEW,
-            Uri.parse(EnlacesPedido.crearEnlace(entrega.idPedido))
+            Uri.parse(EnlacesPedido.crearEnlace(idPedido))
         ).setPackage(context.packageName)
 
         val pendiente = PendingIntent.getActivity(
             context,
-            entrega.idPedido,
+            idPedido,
             abrirPedido,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
@@ -203,13 +301,14 @@ object Notificaciones {
             .setSmallIcon(R.drawable.ic_notificacion_pizza)
             .setContentTitle(titulo)
             .setContentText(texto)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(texto))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setAutoCancel(true)
             .setContentIntent(pendiente)
             .build()
 
-        publicar(context, idNotificacionPedido(entrega.idPedido), notificacion)
+        publicar(context, idNotificacionPedido(idPedido), notificacion)
     }
 
     private fun abrirListaPedidos(context: Context): PendingIntent {
@@ -233,14 +332,16 @@ object Notificaciones {
         context: Context,
         id: Int,
         notificacion: Notification
-    ) {
+    ): Boolean {
 
-        if (!puedeNotificar(context)) return
+        if (!puedeNotificar(context)) return false
 
-        try {
+        return try {
             NotificationManagerCompat.from(context).notify(id, notificacion)
+            true
         } catch (e: SecurityException) {
             // El usuario quitó el permiso mientras la app trabajaba.
+            false
         }
     }
 }

@@ -32,6 +32,11 @@ class PedidoService {
         }
     }
 
+    /** Quita el pedido de la lista. Devuelve `false` si no existía. */
+    fun eliminarPedido(id: Int): Boolean {
+        return pedidos.removeIf { it.idPedido == id }
+    }
+
     fun obtenerPedidos(): List<Pedido> {
         return pedidos.toList()
     }

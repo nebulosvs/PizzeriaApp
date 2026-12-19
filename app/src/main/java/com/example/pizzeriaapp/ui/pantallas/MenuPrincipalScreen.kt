@@ -48,7 +48,8 @@ val OPCIONES_MENU_PRINCIPAL = listOf(
     Pantalla.REPARTIDORES,
     Pantalla.PRODUCTOS,
     Pantalla.INVENTARIO,
-    Pantalla.RESUMEN
+    Pantalla.RESUMEN,
+    Pantalla.HISTORIAL
 )
 
 /**

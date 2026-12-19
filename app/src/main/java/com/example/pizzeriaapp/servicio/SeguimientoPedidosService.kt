@@ -7,6 +7,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
+import android.util.Log
 import androidx.core.content.ContextCompat
 import com.example.pizzeriaapp.datos.repositorio.RepositorioPizzeria
 import com.example.pizzeriaapp.datos.seguimiento.AccionEntrega
@@ -33,6 +34,7 @@ import kotlinx.coroutines.launch
  * pendientes muestra una notificación fija y, cada segundo, revisa los
  * pedidos con [SimuladorEntregas]:
  * - cuando un pedido sale a reparto, notifica "Pedido en camino";
+ * - cuando falta poco (75 % del viaje), notifica "Pedido por llegar";
  * - cuando se cumple el tiempo de entrega, finaliza la entrega en el
  *   repositorio (el repartidor queda libre);
  * - cuando el pedido pasa a "Entregado", notifica "Pedido entregado".
@@ -65,7 +67,10 @@ class SeguimientoPedidosService : Service() {
 
         ContenedorPizzeria.inicializar(this)
 
-        simulador = SimuladorEntregas(duracionEntregaMs)
+        simulador = SimuladorEntregas(
+            duracionEntregaMs,
+            avisoProximo = SimuladorEntregas.AVISO_PROXIMO_POR_DEFECTO
+        )
 
         _activo.value = true
     }
@@ -114,29 +119,48 @@ class SeguimientoPedidosService : Service() {
 
         while (alcance.isActive) {
 
-            val ahora = SystemClock.elapsedRealtime()
-
-            val acciones = simulador.evaluar(leerEntregas(), ahora)
-
-            acciones.forEach { procesar(it) }
-
-            val entregas = leerEntregas()
-
-            _progresoEntregas.value = simulador.progresos(ahora)
-
-            val enCamino = entregas.count {
-                it.estado == SimuladorEntregas.ESTADO_EN_CAMINO
+            // Un error en una vuelta (por ejemplo, al leer la base de datos)
+            // se registra en Logcat y el seguimiento sigue en la siguiente.
+            val continuar = try {
+                revisarEntregas()
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.e(TAG, "Error al revisar las entregas", error)
+                true
             }
 
-            if (enCamino == 0 && simulador.entregasSeguidas() == 0) {
+            if (!continuar) {
                 detenerServicio()
                 return
             }
 
-            actualizarNotificacion(enCamino)
-
             delay(intervaloMs)
         }
+    }
+
+    /** Una vuelta del seguimiento. Devuelve `false` si no quedan entregas. */
+    private fun revisarEntregas(): Boolean {
+
+        val ahora = SystemClock.elapsedRealtime()
+
+        val acciones = simulador.evaluar(leerEntregas(), ahora)
+
+        acciones.forEach { procesar(it) }
+
+        val entregas = leerEntregas()
+
+        _progresoEntregas.value = simulador.progresos(ahora)
+
+        val enCamino = entregas.count {
+            it.estado == SimuladorEntregas.ESTADO_EN_CAMINO
+        }
+
+        if (enCamino == 0 && simulador.entregasSeguidas() == 0) return false
+
+        actualizarNotificacion(enCamino)
+
+        return true
     }
 
     private fun procesar(accion: AccionEntrega) {
@@ -146,14 +170,48 @@ class SeguimientoPedidosService : Service() {
             is AccionEntrega.NotificarEnCamino ->
                 Notificaciones.mostrarEnCamino(this, accion.entrega)
 
+            is AccionEntrega.NotificarProximo ->
+                Notificaciones.mostrarEntregaProxima(this, accion.entrega)
+
             is AccionEntrega.CompletarEntrega ->
-                // Puede fallar si el pedido cambió entre tanto; se ignora.
-                runCatching {
-                    repositorio.finalizarEntrega(accion.entrega.idPedido)
-                }
+                completarEntrega(accion.entrega.idPedido)
 
             is AccionEntrega.NotificarLlegada ->
                 Notificaciones.mostrarLlegada(this, accion.entrega)
+        }
+    }
+
+    /**
+     * Finaliza la entrega en el repositorio. Si falla (por ejemplo, porque
+     * el pedido fue cancelado mientras iba en camino) el error queda en
+     * Logcat con su causa y en la bitácora, y el seguimiento continúa con
+     * los demás pedidos (retroalimentación semana 8).
+     */
+    private fun completarEntrega(idPedido: Int) {
+
+        try {
+            repositorio.finalizarEntrega(idPedido)
+        } catch (error: IllegalStateException) {
+            Log.w(TAG, "El pedido #$idPedido ya no se puede entregar: ${error.message}", error)
+            ContenedorPizzeria.registrarError(
+                this,
+                "No se pudo finalizar la entrega del pedido #$idPedido: ${error.message}",
+                idPedido
+            )
+        } catch (error: IllegalArgumentException) {
+            Log.w(TAG, "Pedido #$idPedido no encontrado al finalizar la entrega", error)
+            ContenedorPizzeria.registrarError(
+                this,
+                "No se encontró el pedido #$idPedido al finalizar la entrega",
+                idPedido
+            )
+        } catch (error: Exception) {
+            Log.e(TAG, "Error inesperado al finalizar la entrega del pedido #$idPedido", error)
+            ContenedorPizzeria.registrarError(
+                this,
+                "Error inesperado al finalizar la entrega del pedido #$idPedido",
+                idPedido
+            )
         }
     }
 
@@ -214,6 +272,9 @@ class SeguimientoPedidosService : Service() {
     }
 
     companion object {
+
+        private const val TAG = "SeguimientoPedidos"
+
         @Volatile
         internal var inicioHabilitado: Boolean = true
 

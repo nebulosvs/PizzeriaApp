@@ -32,6 +32,22 @@ data class PedidoExportado(
  */
 object ExportadorPedidos {
 
+    /**
+     * Nombre e inicial del primer apellido ("Ana Pérez Soto" → "Ana P.").
+     * Lo usa el Content Provider para no compartir el nombre completo con
+     * otras apps (semana 9).
+     */
+    fun nombreAbreviado(nombreCompleto: String): String {
+
+        val partes = nombreCompleto.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+
+        return when (partes.size) {
+            0 -> ""
+            1 -> partes[0]
+            else -> "${partes[0]} ${partes[1].first().uppercaseChar()}."
+        }
+    }
+
     private val formatoFecha: DateTimeFormatter =
         DateTimeFormatter.ofPattern("dd/MM/yyyy")
 

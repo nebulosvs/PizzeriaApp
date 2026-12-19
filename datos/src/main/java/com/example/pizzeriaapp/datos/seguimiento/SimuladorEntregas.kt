@@ -27,6 +27,9 @@ sealed interface AccionEntrega {
     /** Avisar al cliente que su pedido va en camino. */
     data class NotificarEnCamino(override val entrega: EstadoEntrega) : AccionEntrega
 
+    /** Falta poco para la llegada: avisar al cliente que se prepare (semana 9). */
+    data class NotificarProximo(override val entrega: EstadoEntrega) : AccionEntrega
+
     /** El tiempo simulado terminó: marcar el pedido como entregado. */
     data class CompletarEntrega(override val entrega: EstadoEntrega) : AccionEntrega
 
@@ -48,19 +51,34 @@ sealed interface AccionEntrega {
  *    alguien finalizó la entrega a mano), genera
  *    [AccionEntrega.NotificarLlegada].
  *
+ * 4. Si se indicó [avisoProximo], cuando el avance llega a esa fracción
+ *    genera una sola vez [AccionEntrega.NotificarProximo] ("tu pedido está
+ *    por llegar").
+ *
  * No depende de Android, así que se prueba con JUnit controlando el reloj.
  *
  * @param duracionEntregaMs tiempo simulado de viaje del repartidor.
+ * @param avisoProximo fracción del viaje (entre 0 y 1, sin incluir los
+ * extremos) en que se avisa que la entrega está próxima; `null` para no
+ * avisar.
  */
 class SimuladorEntregas(
-    val duracionEntregaMs: Long = DURACION_POR_DEFECTO_MS
+    val duracionEntregaMs: Long = DURACION_POR_DEFECTO_MS,
+    val avisoProximo: Float? = null
 ) {
 
     init {
         require(duracionEntregaMs > 0) {
             "La duración de la entrega debe ser positiva."
         }
+
+        require(avisoProximo == null || (avisoProximo > 0f && avisoProximo < 1f)) {
+            "El aviso de entrega próxima debe estar entre 0 y 1."
+        }
     }
+
+    /** Entregas que ya recibieron el aviso de llegada próxima. */
+    private val avisadas = mutableSetOf<Int>()
 
     /** Momento (en milisegundos) en que comenzó cada entrega seguida. */
     private val inicios = linkedMapOf<Int, Long>()
@@ -93,6 +111,7 @@ class SimuladorEntregas(
             }
 
             inicios.remove(id)
+            avisadas.remove(id)
         }
 
         // Pedidos en camino: nuevos o con el tiempo cumplido.
@@ -110,10 +129,24 @@ class SimuladorEntregas(
                 } else if (ahoraMs - inicio >= duracionEntregaMs) {
 
                     acciones.add(AccionEntrega.CompletarEntrega(pedido))
+
+                } else if (debeAvisarProximo(pedido.idPedido, ahoraMs - inicio)) {
+
+                    avisadas.add(pedido.idPedido)
+                    acciones.add(AccionEntrega.NotificarProximo(pedido))
                 }
             }
 
         return acciones
+    }
+
+    private fun debeAvisarProximo(idPedido: Int, transcurridoMs: Long): Boolean {
+
+        val umbral = avisoProximo ?: return false
+
+        if (idPedido in avisadas) return false
+
+        return transcurridoMs >= (duracionEntregaMs * umbral).toLong()
     }
 
     /**
@@ -163,6 +196,9 @@ class SimuladorEntregas(
 
         /** Duración simulada por defecto: 30 segundos. */
         const val DURACION_POR_DEFECTO_MS = 30_000L
+
+        /** Fracción del viaje en que la app avisa "tu pedido está por llegar". */
+        const val AVISO_PROXIMO_POR_DEFECTO = 0.75f
 
         const val ESTADO_EN_CAMINO = "En camino"
         const val ESTADO_ENTREGADO = "Entregado"
