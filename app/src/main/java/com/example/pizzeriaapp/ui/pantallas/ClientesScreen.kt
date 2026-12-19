@@ -1,5 +1,11 @@
 package com.example.pizzeriaapp.ui.pantallas
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -15,10 +21,27 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.pizzeriaapp.datos.consultas.ClienteConHistorial
+import com.example.pizzeriaapp.datos.consultas.ConsultasClientes
+import com.example.pizzeriaapp.datos.consultas.FiltroClientes
+import com.example.pizzeriaapp.datos.consultas.OrdenClientes
+import com.example.pizzeriaapp.datos.exportacion.ExportadorPedidos
 import com.example.pizzeriaapp.datos.modelo.Cliente
 import com.example.pizzeriaapp.datos.modelo.Comuna
+import com.example.pizzeriaapp.datos.modelo.Pedido
+import com.example.pizzeriaapp.ui.componentes.DialogoEliminar
 import com.example.pizzeriaapp.utilidades.Validaciones
 
+/**
+ * Gestión de clientes.
+ *
+ * Semana 9: CRUD completo (registrar, editar, eliminar con confirmación),
+ * preferencias de compra, búsqueda, filtros (comuna, con pedidos en curso)
+ * y orden con [ConsultasClientes], y acceso al historial de cada cliente.
+ *
+ * Los parámetros de texto de los callbacks son, en orden: nombre,
+ * teléfono, dirección, correo, comuna y preferencias.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClientesScreen(
@@ -26,9 +49,34 @@ fun ClientesScreen(
     cargando: Boolean,
     mensajeExito: String?,
     mensajeError: String?,
-    onRegistrarCliente: (String, String, String, String, Comuna) -> Unit,
-    modifier: Modifier = Modifier
+    onRegistrarCliente: (String, String, String, String, Comuna, String) -> Unit,
+    modifier: Modifier = Modifier,
+    pedidos: List<Pedido> = emptyList(),
+    onActualizarCliente: (String, String, String, String, Comuna, String) -> Unit = { _, _, _, _, _, _ -> },
+    onEliminarCliente: (String) -> Unit = {},
+    onVerHistorial: (String) -> Unit = {}
 ) {
+
+    var preferencias by rememberSaveable {
+        mutableStateOf("")
+    }
+
+    /** Correo del cliente que se está editando, o `null` si es uno nuevo. */
+    var correoEditando by rememberSaveable {
+        mutableStateOf<String?>(null)
+    }
+
+    var correoEliminar by rememberSaveable {
+        mutableStateOf<String?>(null)
+    }
+
+    var busqueda by rememberSaveable { mutableStateOf("") }
+
+    var comunaFiltro by remember { mutableStateOf<Comuna?>(null) }
+
+    var soloEnCurso by rememberSaveable { mutableStateOf(false) }
+
+    var orden by remember { mutableStateOf(OrdenClientes.NOMBRE_A_Z) }
 
     var nombre by rememberSaveable {
         mutableStateOf("")
@@ -90,6 +138,8 @@ fun ClientesScreen(
         telefono = ""
         direccion = ""
         comunaSeleccionada = null
+        preferencias = ""
+        correoEditando = null
         menuComunasExpandido = false
         intentoRegistro = false
         registroPendiente = false
@@ -114,6 +164,20 @@ fun ClientesScreen(
         }
     }
 
+    fun empezarEdicion(cliente: Cliente) {
+
+        nombre = cliente.nombre
+        correo = cliente.correo
+        telefono = cliente.contacto
+        direccion = cliente.direccion
+        comunaSeleccionada = cliente.comuna
+        preferencias = cliente.preferencias
+        correoEditando = cliente.correo
+        intentoRegistro = false
+    }
+
+    val editando = correoEditando != null
+
     val formulario: @Composable () -> Unit = {
 
         Card(
@@ -131,13 +195,13 @@ fun ClientesScreen(
                 ) {
 
                     Icon(
-                        imageVector = Icons.Default.PersonAdd,
+                        imageVector = if (editando) Icons.Default.Edit else Icons.Default.PersonAdd,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary
                     )
 
                     Text(
-                        text = "Nuevo cliente",
+                        text = if (editando) "Editar cliente" else "Nuevo cliente",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
@@ -194,7 +258,8 @@ fun ClientesScreen(
                         keyboardType = KeyboardType.Email
                     ),
                     singleLine = true,
-                    enabled = !cargando,
+                    // El correo identifica al cliente: no se cambia al editar.
+                    enabled = !cargando && !editando,
                     isError = (intentoRegistro || correo.isNotEmpty()) && !correoValido,
                     supportingText = {
 
@@ -366,6 +431,34 @@ fun ClientesScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
+                // Preferencias de compra (semana 9)
+
+                OutlinedTextField(
+                    value = preferencias,
+                    onValueChange = {
+                        preferencias = it.take(Cliente.MAXIMO_PREFERENCIAS)
+                    },
+                    label = {
+                        Text("Preferencias de compra (opcional)")
+                    },
+                    placeholder = {
+                        Text("Ej.: sin cebolla, prefiere masa delgada")
+                    },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Default.Favorite,
+                            contentDescription = null
+                        )
+                    },
+                    supportingText = {
+                        Text("${preferencias.length}/${Cliente.MAXIMO_PREFERENCIAS}")
+                    },
+                    enabled = !cargando,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("campo_preferencias_cliente")
+                )
+
                 // Botón de registro
 
                 Button(
@@ -377,12 +470,15 @@ fun ClientesScreen(
 
                             registroPendiente = true
 
-                            onRegistrarCliente(
+                            val accion = if (editando) onActualizarCliente else onRegistrarCliente
+
+                            accion(
                                 nombre,
                                 telefono,
                                 direccion,
                                 correo,
-                                requireNotNull(comunaSeleccionada)
+                                requireNotNull(comunaSeleccionada),
+                                preferencias
                             )
                         }
                     },
@@ -393,13 +489,13 @@ fun ClientesScreen(
                 ) {
 
                     Icon(
-                        Icons.Default.PersonAdd,
+                        if (editando) Icons.Default.Save else Icons.Default.PersonAdd,
                         contentDescription = null
                     )
 
                     Spacer(Modifier.width(8.dp))
 
-                    Text("Registrar cliente")
+                    Text(if (editando) "Guardar cambios" else "Registrar cliente")
                 }
 
                 // Botón para limpiar el formulario
@@ -419,7 +515,7 @@ fun ClientesScreen(
 
                     Spacer(Modifier.width(8.dp))
 
-                    Text("Limpiar formulario")
+                    Text(if (editando) "Cancelar edición" else "Limpiar formulario")
                 }
 
             }
@@ -429,6 +525,20 @@ fun ClientesScreen(
 
     // Listado de clientes registrados
 
+    val filtroClientes = FiltroClientes(
+        texto = busqueda,
+        comuna = comunaFiltro,
+        soloConPedidosEnCurso = soloEnCurso,
+        orden = orden
+    )
+
+    val clientesVisibles = remember(clientes, pedidos, filtroClientes) {
+        ConsultasClientes.aplicar(
+            ConsultasClientes.conHistorial(clientes, pedidos),
+            filtroClientes
+        )
+    }
+
     val listadoClientes: @Composable () -> Unit = {
 
         Column(
@@ -437,9 +547,56 @@ fun ClientesScreen(
         ) {
 
             Text(
-                text = "Clientes registrados (${clientes.size})",
+                text = "Clientes registrados (${clientesVisibles.size} de ${clientes.size})",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
+            )
+
+            OutlinedTextField(
+                value = busqueda,
+                onValueChange = { busqueda = it },
+                label = { Text("Buscar por nombre, correo, teléfono o preferencia") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("buscar_clientes")
+            )
+
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+
+                FilterChip(
+                    selected = comunaFiltro == null,
+                    onClick = { comunaFiltro = null },
+                    label = { Text("Todas las comunas") }
+                )
+
+                Comuna.entries.forEach { comuna ->
+                    FilterChip(
+                        selected = comunaFiltro == comuna,
+                        onClick = { comunaFiltro = comuna },
+                        label = { Text(comuna.nombre) }
+                    )
+                }
+
+                FilterChip(
+                    selected = soloEnCurso,
+                    onClick = { soloEnCurso = !soloEnCurso },
+                    label = { Text("Con pedidos en curso") },
+                    modifier = Modifier.testTag("filtro_en_curso")
+                )
+            }
+
+            SelectorOpcion(
+                titulo = "Ordenar por",
+                actual = orden.nombre,
+                opciones = OrdenClientes.entries.toList(),
+                texto = { it.nombre },
+                onElegir = { orden = it },
+                etiqueta = "orden_clientes"
             )
 
             if (clientes.isEmpty()) {
@@ -476,10 +633,38 @@ fun ClientesScreen(
                     }
                 }
 
+            } else if (clientesVisibles.isEmpty()) {
+
+                Text(
+                    text = "Ningún cliente coincide con la búsqueda.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+
             } else {
 
-                clientes.forEach { cliente ->
-                    TarjetaCliente(cliente)
+                clientesVisibles.forEach { item ->
+
+                    key(item.cliente.correo) {
+
+                        // Fade In al aparecer (por ejemplo, al cambiar el filtro).
+                        val visible = remember {
+                            MutableTransitionState(false).apply { targetState = true }
+                        }
+
+                        AnimatedVisibility(
+                            visibleState = visible,
+                            enter = fadeIn(tween(400)),
+                            exit = fadeOut(tween(250))
+                        ) {
+                            TarjetaCliente(
+                                item = item,
+                                cargando = cargando,
+                                onEditar = { empezarEdicion(item.cliente) },
+                                onEliminar = { correoEliminar = item.cliente.correo },
+                                onVerHistorial = { onVerHistorial(item.cliente.correo) }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -566,12 +751,37 @@ fun ClientesScreen(
             }
         }
     }
+
+    // Confirmación de eliminación (semana 9)
+
+    correoEliminar?.let { correoCliente ->
+
+        val nombreCliente = clientes.firstOrNull { it.correo == correoCliente }?.nombre ?: correoCliente
+
+        DialogoEliminar(
+            titulo = "Eliminar a $nombreCliente",
+            mensaje = "Se quitará el cliente y se desactivará su cuenta. Sus pedidos anteriores " +
+                    "se conservan. No se puede eliminar si tiene pedidos en curso. ¿Deseas continuar?",
+            onDismiss = { correoEliminar = null },
+            onConfirmar = {
+                correoEliminar = null
+                if (correoEditando == correoCliente) limpiarFormulario()
+                onEliminarCliente(correoCliente)
+            }
+        )
+    }
 }
 
 @Composable
 private fun TarjetaCliente(
-    cliente: Cliente
+    item: ClienteConHistorial,
+    cargando: Boolean,
+    onEditar: () -> Unit,
+    onEliminar: () -> Unit,
+    onVerHistorial: () -> Unit
 ) {
+
+    val cliente = item.cliente
 
     OutlinedCard(
         modifier = Modifier.fillMaxWidth()
@@ -681,6 +891,73 @@ private fun TarjetaCliente(
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium
                 )
+            }
+
+            if (cliente.preferencias.isNotEmpty()) {
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+
+                    Icon(
+                        Icons.Default.Favorite,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+
+                    Text(
+                        text = "Preferencias: ${cliente.preferencias}",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
+
+            Text(
+                text = "${item.totalPedidos} pedido(s), ${item.pedidosEnCurso} en curso · " +
+                        "Comprado: ${ExportadorPedidos.formatearMoneda(item.totalGastado)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+
+                TextButton(
+                    onClick = onEditar,
+                    enabled = !cargando,
+                    modifier = Modifier.testTag("editar_${cliente.correo}")
+                ) {
+                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Editar")
+                }
+
+                TextButton(
+                    onClick = onVerHistorial,
+                    modifier = Modifier.testTag("historial_${cliente.correo}")
+                ) {
+                    Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Historial")
+                }
+
+                TextButton(
+                    onClick = onEliminar,
+                    enabled = !cargando,
+                    modifier = Modifier.testTag("eliminar_${cliente.correo}")
+                ) {
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("Eliminar", color = MaterialTheme.colorScheme.error)
+                }
             }
         }
     }

@@ -18,7 +18,9 @@ import com.example.pizzeriaapp.ui.pantallas.MenuPrincipalScreen
 import com.example.pizzeriaapp.viewmodel.MainViewModel
 
 /**
- * Activity principal (lanzador de la app).
+ * Menú principal del personal. Desde la semana 9 la app se abre en
+ * [com.example.pizzeriaapp.actividades.AccesoActivity], que trae aquí
+ * después de iniciar sesión.
  *
  * Muestra el menú principal; cada botón abre otra Activity con un intent
  * explícito. En Android 13 o superior pide el permiso de notificaciones,
@@ -39,6 +41,9 @@ class MainActivity : ActividadPizzeria<MainViewModel>() {
     override fun onCreate(savedInstanceState: Bundle?) {
 
         super.onCreate(savedInstanceState)
+
+        // Sin sesión, la base ya redirigió al acceso.
+        if (isFinishing) return
 
         pedirPermisoNotificaciones()
     }

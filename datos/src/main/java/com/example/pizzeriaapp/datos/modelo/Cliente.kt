@@ -7,7 +7,8 @@ class Cliente(
     contacto: String,
     direccion: String,
     correo: String,
-    val comuna: Comuna
+    val comuna: Comuna,
+    preferencias: String = ""
 ) : Usuario(
     nombre = Validaciones.normalizarTexto(nombre),
     contacto = Validaciones.normalizarTelefono(contacto)
@@ -18,6 +19,13 @@ class Cliente(
 
     val correo: String =
         Validaciones.normalizarCorreo(correo)
+
+    /**
+     * Preferencias de compra (semana 9), por ejemplo "sin cebolla, paga con
+     * tarjeta". No forman parte de la identidad del cliente.
+     */
+    val preferencias: String =
+        Validaciones.normalizarTexto(preferencias)
 
     init {
 
@@ -32,6 +40,10 @@ class Cliente(
         require(Validaciones.validarCorreo(this.correo)) {
             "El correo electrónico no es válido."
         }
+
+        require(this.preferencias.length <= MAXIMO_PREFERENCIAS) {
+            "Las preferencias de compra no pueden superar los $MAXIMO_PREFERENCIAS caracteres."
+        }
     }
 
     override fun mostrarInformacion(): String {
@@ -42,6 +54,7 @@ class Cliente(
             Teléfono: $contacto
             Dirección: $direccion
             Comuna: ${comuna.nombre}
+            Preferencias: ${preferencias.ifEmpty { "Sin preferencias" }}
         """.trimIndent()
     }
 
@@ -81,4 +94,8 @@ class Cliente(
     operator fun component4(): String = direccion
 
     operator fun component5(): Comuna = comuna
+
+    companion object {
+        const val MAXIMO_PREFERENCIAS = 200
+    }
 }

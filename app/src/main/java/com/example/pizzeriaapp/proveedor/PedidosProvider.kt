@@ -157,10 +157,9 @@ class PedidosProvider : ContentProvider() {
 
         return when (columna) {
             Columnas.ID -> pedido.idPedido
-            Columnas.CLIENTE -> pedido.cliente
-            Columnas.CORREO -> pedido.correo
-            Columnas.TELEFONO -> pedido.telefono
-            Columnas.DIRECCION -> pedido.direccion
+            // Solo el nombre abreviado: el correo, el teléfono y la
+            // dirección no salen de la app (retroalimentación semana 8).
+            Columnas.CLIENTE -> ExportadorPedidos.nombreAbreviado(pedido.cliente)
             Columnas.COMUNA -> pedido.comuna
             Columnas.PRODUCTOS -> pedido.productos
             Columnas.CANTIDAD_TOTAL -> pedido.cantidadTotal

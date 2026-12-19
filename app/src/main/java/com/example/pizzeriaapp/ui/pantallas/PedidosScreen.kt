@@ -1,5 +1,11 @@
 package com.example.pizzeriaapp.ui.pantallas
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,8 +21,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.pizzeriaapp.datos.consultas.ConsultasPedidos
+import com.example.pizzeriaapp.datos.consultas.FiltroPedidos
+import com.example.pizzeriaapp.datos.consultas.OrdenPedidos
 import com.example.pizzeriaapp.datos.exportacion.ExportadorPedidos
+import com.example.pizzeriaapp.datos.modelo.Comuna
 import com.example.pizzeriaapp.datos.modelo.Pedido
+import com.example.pizzeriaapp.datos.modelo.PreferenciasEntrega
+import com.example.pizzeriaapp.datos.modelo.TamanoPizza
+import com.example.pizzeriaapp.ui.componentes.DialogoEliminar
+import com.example.pizzeriaapp.ui.componentes.DialogoPreferencias
+import java.time.LocalDate
 import java.text.NumberFormat
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -35,6 +50,15 @@ import java.util.Locale
  * @param onCompartir comparte el pedido por mensaje (intent implícito ACTION_SEND).
  * @param onEnviarCorreo envía el pedido por correo (intent implícito ACTION_SENDTO).
  * @param onVerConfirmacion abre la confirmación del pedido (intent explícito).
+ *
+ * Semana 9: búsqueda por texto, filtros avanzados (tamaño, comuna, fecha y
+ * monto mínimo) y orden, con [ConsultasPedidos]; editar las preferencias de
+ * entrega, eliminar con confirmación y abrir el historial de cada pedido.
+ * Las tarjetas entran y salen con Fade In / Fade Out al filtrar.
+ *
+ * @param onActualizarPreferencias guarda nuevas preferencias de entrega.
+ * @param onEliminar elimina el pedido (después de confirmar).
+ * @param onVerHistorial abre la línea de tiempo del pedido en la bitácora.
  */
 @Composable
 fun PedidosScreen(
@@ -51,11 +75,36 @@ fun PedidosScreen(
     filtroInicial: String = "Todos",
     onCompartir: (Int) -> Unit = {},
     onEnviarCorreo: (Int) -> Unit = {},
-    onVerConfirmacion: (Int) -> Unit = {}
+    onVerConfirmacion: (Int) -> Unit = {},
+    onActualizarPreferencias: (Int, PreferenciasEntrega) -> Unit = { _, _ -> },
+    onEliminar: (Int) -> Unit = {},
+    onVerHistorial: (Int) -> Unit = {}
 ) {
 
     var filtro by rememberSaveable {
         mutableStateOf(filtroInicial)
+    }
+
+    var busqueda by rememberSaveable { mutableStateOf("") }
+
+    var filtrosAvanzados by rememberSaveable { mutableStateOf(false) }
+
+    var tamanoFiltro by remember { mutableStateOf<TamanoPizza?>(null) }
+
+    var comunaFiltro by remember { mutableStateOf<Comuna?>(null) }
+
+    var diasFiltro by rememberSaveable { mutableStateOf<Int?>(null) }
+
+    var totalMinimoTexto by rememberSaveable { mutableStateOf("") }
+
+    var orden by remember { mutableStateOf(OrdenPedidos.MAS_RECIENTES) }
+
+    var pedidoEditar by rememberSaveable {
+        mutableStateOf<Int?>(null)
+    }
+
+    var pedidoEliminar by rememberSaveable {
+        mutableStateOf<Int?>(null)
     }
 
     var pedidoCancelar by rememberSaveable {
@@ -80,11 +129,19 @@ fun PedidosScreen(
         "Rechazado"
     )
 
-    val pedidosFiltrados = pedidos
-        .filter {
-            filtro == "Todos" || it.estado == filtro
-        }
-        .sortedByDescending { it.idPedido ?: 0 }
+    val consulta = FiltroPedidos(
+        texto = busqueda,
+        estados = if (filtro == "Todos") emptySet() else setOf(filtro),
+        tamano = tamanoFiltro,
+        comuna = comunaFiltro,
+        desde = diasFiltro?.let { LocalDate.now().minusDays(it.toLong()) },
+        totalMinimo = totalMinimoTexto.toDoubleOrNull(),
+        orden = orden
+    )
+
+    val pedidosFiltrados = remember(pedidos, consulta) {
+        ConsultasPedidos.aplicar(pedidos, consulta)
+    }
 
     LazyColumn(
         modifier = modifier
@@ -132,6 +189,27 @@ fun PedidosScreen(
 
         item {
 
+            OutlinedTextField(
+                value = busqueda,
+                onValueChange = { busqueda = it },
+                label = { Text("Buscar por cliente, producto o número") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (busqueda.isNotEmpty()) {
+                        IconButton(onClick = { busqueda = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = "Borrar búsqueda")
+                        }
+                    }
+                },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("buscar_pedidos")
+            )
+        }
+
+        item {
+
             Text(
                 text = "Filtrar por estado",
                 style = MaterialTheme.typography.titleMedium,
@@ -154,6 +232,48 @@ fun PedidosScreen(
                         enabled = !cargando
                     )
                 }
+            }
+        }
+
+        item {
+
+            TextButton(
+                onClick = { filtrosAvanzados = !filtrosAvanzados },
+                modifier = Modifier.testTag("boton_filtros_avanzados")
+            ) {
+                Icon(Icons.Default.FilterList, contentDescription = null)
+                Spacer(Modifier.width(4.dp))
+                val activos = consulta.criteriosActivos
+                Text(
+                    if (activos > 0) "Filtros avanzados y orden ($activos activos)"
+                    else "Filtros avanzados y orden"
+                )
+            }
+
+            AnimatedVisibility(
+                visible = filtrosAvanzados,
+                enter = fadeIn(tween(400)) + expandVertically(),
+                exit = fadeOut(tween(250)) + shrinkVertically()
+            ) {
+                FiltrosAvanzados(
+                    tamano = tamanoFiltro,
+                    onTamano = { tamanoFiltro = it },
+                    comuna = comunaFiltro,
+                    onComuna = { comunaFiltro = it },
+                    dias = diasFiltro,
+                    onDias = { diasFiltro = it },
+                    totalMinimo = totalMinimoTexto,
+                    onTotalMinimo = { totalMinimoTexto = it.filter(Char::isDigit) },
+                    orden = orden,
+                    onOrden = { orden = it },
+                    onLimpiar = {
+                        tamanoFiltro = null
+                        comunaFiltro = null
+                        diasFiltro = null
+                        totalMinimoTexto = ""
+                        orden = OrdenPedidos.MAS_RECIENTES
+                    }
+                )
             }
         }
 
@@ -191,7 +311,7 @@ fun PedidosScreen(
                             text = if (pedidos.isEmpty()) {
                                 "No hay pedidos registrados."
                             } else {
-                                "No hay pedidos con este estado."
+                                "No hay pedidos con estos filtros."
                             }
                         )
                     }
@@ -233,7 +353,21 @@ fun PedidosScreen(
                     onVerConfirmacion = {
                         onVerConfirmacion(id)
                     },
-                    modifier = Modifier.testTag("pedido_$id")
+                    onEditarEntrega = {
+                        pedidoEditar = id
+                    },
+                    onEliminar = {
+                        pedidoEliminar = id
+                    },
+                    onVerHistorial = {
+                        onVerHistorial(id)
+                    },
+                    modifier = Modifier
+                        .testTag("pedido_$id")
+                        .animateItem(
+                            fadeInSpec = tween(400),
+                            fadeOutSpec = tween(250)
+                        )
                 )
             }
         }
@@ -286,6 +420,49 @@ fun PedidosScreen(
                 ) {
                     Text("Volver")
                 }
+            }
+        )
+    }
+
+    // Edición de preferencias de entrega (semana 9)
+
+    pedidoEditar?.let { id ->
+
+        val pedido = pedidos.firstOrNull { it.idPedido == id }
+
+        if (pedido != null) {
+
+            DialogoPreferencias(
+                idPedido = id,
+                inicial = pedido.preferencias,
+                onDismiss = { pedidoEditar = null },
+                onGuardar = { nuevas ->
+                    pedidoEditar = null
+                    onActualizarPreferencias(id, nuevas)
+                }
+            )
+        }
+    }
+
+    // Confirmación de eliminación (semana 9)
+
+    pedidoEliminar?.let { id ->
+
+        val pedido = pedidos.firstOrNull { it.idPedido == id }
+
+        val detalle = if (pedido?.estado == "En preparación") {
+            "El pedido se cancelará, sus ingredientes vuelven al inventario y se quitará de la lista."
+        } else {
+            "El pedido se quitará de la lista. Queda registrado en el historial de actividades."
+        }
+
+        DialogoEliminar(
+            titulo = "Eliminar pedido #$id",
+            mensaje = "$detalle ¿Deseas continuar?",
+            onDismiss = { pedidoEliminar = null },
+            onConfirmar = {
+                pedidoEliminar = null
+                onEliminar(id)
             }
         )
     }
@@ -380,6 +557,9 @@ private fun TarjetaPedido(
     onCompartir: () -> Unit,
     onEnviarCorreo: () -> Unit,
     onVerConfirmacion: () -> Unit,
+    onEditarEntrega: () -> Unit,
+    onEliminar: () -> Unit,
+    onVerHistorial: () -> Unit,
     modifier: Modifier = Modifier
 ) {
 
@@ -505,6 +685,55 @@ private fun TarjetaPedido(
                 }
             }
 
+            // Semana 9: tamaño y preferencias de entrega.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+
+                Icon(
+                    Icons.Default.LocalPizza,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+
+                Text(
+                    text = "Tamaño: ${pedido.tamano.nombre}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.testTag("tamano_pedido")
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+
+                Icon(
+                    Icons.Default.Schedule,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+
+                Text(
+                    text = "Entrega: ${pedido.preferencias.descripcion()}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("preferencias_pedido")
+                )
+
+                if (pedido.estado == "En preparación" || pedido.estado == "Listo") {
+                    IconButton(
+                        onClick = onEditarEntrega,
+                        enabled = !cargando,
+                        modifier = Modifier.testTag("boton_editar_entrega")
+                    ) {
+                        Icon(Icons.Default.Edit, contentDescription = "Editar preferencias de entrega")
+                    }
+                }
+            }
+
             HorizontalDivider()
 
             pedido.productos.forEachIndexed { indice, producto ->
@@ -551,7 +780,13 @@ private fun TarjetaPedido(
                 )
             }
 
-            if (detalleExpandido) {
+            AnimatedVisibility(
+                visible = detalleExpandido,
+                enter = fadeIn(tween(400)) + expandVertically(),
+                exit = fadeOut(tween(250)) + shrinkVertically()
+            ) {
+
+              Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
                 if (
                     pedido.estado == "Cancelado" ||
@@ -599,7 +834,7 @@ private fun TarjetaPedido(
                         pedido.calcularImpuesto()
                     )
                 )
-
+              }
             }
 
             HorizontalDivider()
@@ -781,6 +1016,43 @@ private fun TarjetaPedido(
 
                 Text("Ver confirmación del pedido")
             }
+
+            // Semana 9: historial del pedido y eliminación.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+
+                TextButton(
+                    onClick = onVerHistorial,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("boton_historial_pedido")
+                ) {
+                    Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Historial")
+                }
+
+                if (pedido.estado in Pedido.ESTADOS_ELIMINABLES) {
+                    TextButton(
+                        onClick = onEliminar,
+                        enabled = !cargando,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("boton_eliminar_pedido")
+                    ) {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("Eliminar", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
         }
     }
 }
@@ -957,4 +1229,136 @@ private fun DialogoAsignarRepartidor(
             }
         }
     )
+}
+
+
+/** Filtros avanzados y orden de la lista de pedidos (semana 9). */
+@Composable
+private fun FiltrosAvanzados(
+    tamano: TamanoPizza?,
+    onTamano: (TamanoPizza?) -> Unit,
+    comuna: Comuna?,
+    onComuna: (Comuna?) -> Unit,
+    dias: Int?,
+    onDias: (Int?) -> Unit,
+    totalMinimo: String,
+    onTotalMinimo: (String) -> Unit,
+    orden: OrdenPedidos,
+    onOrden: (OrdenPedidos) -> Unit,
+    onLimpiar: () -> Unit
+) {
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+
+            Text("Tamaño", style = MaterialTheme.typography.labelLarge)
+
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(selected = tamano == null, onClick = { onTamano(null) }, label = { Text("Todos") })
+                TamanoPizza.entries.forEach { opcion ->
+                    FilterChip(
+                        selected = tamano == opcion,
+                        onClick = { onTamano(opcion) },
+                        label = { Text(opcion.nombre) }
+                    )
+                }
+            }
+
+            Text("Fecha", style = MaterialTheme.typography.labelLarge)
+
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(null to "Todas", 0 to "Hoy", 7 to "Últimos 7 días", 30 to "Últimos 30 días")
+                    .forEach { (valor, texto) ->
+                        FilterChip(
+                            selected = dias == valor,
+                            onClick = { onDias(valor) },
+                            label = { Text(texto) },
+                            modifier = Modifier.testTag("fecha_${valor ?: "todas"}")
+                        )
+                    }
+            }
+
+            SelectorOpcion(
+                titulo = "Comuna",
+                actual = comuna?.nombre ?: "Todas",
+                opciones = listOf<Comuna?>(null) + Comuna.entries,
+                texto = { it?.nombre ?: "Todas" },
+                onElegir = onComuna,
+                etiqueta = "selector_comuna"
+            )
+
+            SelectorOpcion(
+                titulo = "Ordenar por",
+                actual = orden.nombre,
+                opciones = OrdenPedidos.entries.toList(),
+                texto = { it.nombre },
+                onElegir = onOrden,
+                etiqueta = "selector_orden"
+            )
+
+            OutlinedTextField(
+                value = totalMinimo,
+                onValueChange = onTotalMinimo,
+                label = { Text("Total mínimo (CLP)") },
+                singleLine = true,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("campo_total_minimo")
+            )
+
+            TextButton(onClick = onLimpiar) { Text("Limpiar filtros") }
+        }
+    }
+}
+
+/** Menú desplegable simple para elegir una opción. */
+@Composable
+fun <T> SelectorOpcion(
+    titulo: String,
+    actual: String,
+    opciones: List<T>,
+    texto: (T) -> String,
+    onElegir: (T) -> Unit,
+    etiqueta: String
+) {
+
+    var abierto by remember { mutableStateOf(false) }
+
+    Box {
+
+        OutlinedButton(
+            onClick = { abierto = true },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(etiqueta)
+        ) {
+            Text("$titulo: $actual", modifier = Modifier.weight(1f))
+            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+        }
+
+        DropdownMenu(expanded = abierto, onDismissRequest = { abierto = false }) {
+            opciones.forEach { opcion ->
+                DropdownMenuItem(
+                    text = { Text(texto(opcion)) },
+                    onClick = {
+                        abierto = false
+                        onElegir(opcion)
+                    }
+                )
+            }
+        }
+    }
 }

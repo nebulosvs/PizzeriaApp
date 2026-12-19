@@ -326,7 +326,9 @@ abstract class BaseViewModel(
             tasaImpuesto = pedido.tasaImpuesto,
             fechaPedido = pedido.fechaPedido,
             fechaInicioPromocion = pedido.fechaInicioPromocion,
-            fechaFinPromocion = pedido.fechaFinPromocion
+            fechaFinPromocion = pedido.fechaFinPromocion,
+            tamano = pedido.tamano,
+            preferencias = pedido.preferencias
         )
     }
 

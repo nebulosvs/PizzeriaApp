@@ -33,18 +33,49 @@ sealed class EventoPizzeria {
         }
     }
 
-    /** Se registró un cliente nuevo. */
+    /**
+     * Se registró un cliente nuevo. Las [preferencias] (semana 9) solo se
+     * agregan al final cuando no están vacías, así los eventos guardados
+     * antes siguen leyéndose igual.
+     */
     data class ClienteRegistrado(
         val nombre: String,
         val contacto: String,
         val direccion: String,
         val correo: String,
-        val comuna: String
+        val comuna: String,
+        val preferencias: String = ""
     ) : EventoPizzeria() {
 
         override val tipo = TIPO_CLIENTE
 
-        override fun campos() = listOf(nombre, contacto, direccion, correo, comuna)
+        override fun campos() =
+            listOf(nombre, contacto, direccion, correo, comuna) +
+                    listOfNotNull(preferencias.ifEmpty { null })
+    }
+
+    /** Se actualizaron los datos del cliente con [correo] (semana 9). */
+    data class ClienteActualizado(
+        val correo: String,
+        val nombre: String,
+        val contacto: String,
+        val direccion: String,
+        val comuna: String,
+        val preferencias: String
+    ) : EventoPizzeria() {
+
+        override val tipo = TIPO_CLIENTE_ACTUALIZADO
+
+        override fun campos() =
+            listOf(correo, nombre, contacto, direccion, comuna, preferencias)
+    }
+
+    /** Se eliminó el cliente con [correo] (semana 9). */
+    data class ClienteEliminado(val correo: String) : EventoPizzeria() {
+
+        override val tipo = TIPO_CLIENTE_ELIMINADO
+
+        override fun campos() = listOf(correo)
     }
 
     /**
@@ -58,7 +89,11 @@ sealed class EventoPizzeria {
         val cantidades: List<Int>,
         val fechaPedido: String,
         val inicioPromocion: String?,
-        val finPromocion: String?
+        val finPromocion: String?,
+        val tamano: String = TAMANO_POR_DEFECTO,
+        val instrucciones: String = "",
+        val sinContacto: Boolean = false,
+        val franjaHoraria: String = FRANJA_POR_DEFECTO
     ) : EventoPizzeria() {
 
         init {
@@ -77,7 +112,50 @@ sealed class EventoPizzeria {
             fechaPedido,
             inicioPromocion ?: "",
             finPromocion ?: ""
+        ) + camposSemana9()
+
+        /**
+         * Tamaño y preferencias de entrega (semana 9). Solo se escriben si
+         * no son los valores por defecto, para que un pedido de semanas
+         * anteriores se guarde exactamente igual que antes.
+         */
+        private fun camposSemana9(): List<String> {
+
+            val porDefecto = tamano == TAMANO_POR_DEFECTO &&
+                    instrucciones.isEmpty() &&
+                    !sinContacto &&
+                    franjaHoraria == FRANJA_POR_DEFECTO
+
+            if (porDefecto) return emptyList()
+
+            return listOf(tamano, instrucciones, sinContacto.toString(), franjaHoraria)
+        }
+    }
+
+    /** Se cambiaron las preferencias de entrega del pedido [idPedido]. */
+    data class PreferenciasActualizadas(
+        val idPedido: Int,
+        val instrucciones: String,
+        val sinContacto: Boolean,
+        val franjaHoraria: String
+    ) : EventoPizzeria() {
+
+        override val tipo = TIPO_PREFERENCIAS
+
+        override fun campos() = listOf(
+            idPedido.toString(),
+            instrucciones,
+            sinContacto.toString(),
+            franjaHoraria
         )
+    }
+
+    /** Se eliminó el pedido [idPedido] (semana 9). */
+    data class PedidoEliminado(val idPedido: Int) : EventoPizzeria() {
+
+        override val tipo = TIPO_PEDIDO_ELIMINADO
+
+        override fun campos() = listOf(idPedido.toString())
     }
 
     /** El pedido [idPedido] pasó a "Listo". */
@@ -127,6 +205,13 @@ sealed class EventoPizzeria {
         const val TIPO_CANCELADO = "CANCELADO"
         const val TIPO_ASIGNADO = "ASIGNADO"
         const val TIPO_ENTREGADO = "ENTREGADO"
+        const val TIPO_CLIENTE_ACTUALIZADO = "CLIENTE_ACTUALIZADO"
+        const val TIPO_CLIENTE_ELIMINADO = "CLIENTE_ELIMINADO"
+        const val TIPO_PREFERENCIAS = "PREFERENCIAS"
+        const val TIPO_PEDIDO_ELIMINADO = "PEDIDO_ELIMINADO"
+
+        const val TAMANO_POR_DEFECTO = "MEDIANA"
+        const val FRANJA_POR_DEFECTO = "LO_ANTES_POSIBLE"
 
         /**
          * Reconstruye un evento a partir de la línea creada por [codificar].
@@ -156,6 +241,16 @@ sealed class EventoPizzeria {
                 }
             }
 
+            fun booleano(indice: Int): Boolean {
+                return requireNotNull(campos.getOrNull(indice)?.toBooleanStrictOrNull()) {
+                    "El evento $tipo tiene un valor sí/no inválido."
+                }
+            }
+
+            /** Campo agregado en la semana 9; puede no existir en eventos antiguos. */
+            fun opcional(indice: Int, porDefecto: String): String =
+                campos.getOrNull(indice) ?: porDefecto
+
             return when (tipo) {
 
                 TIPO_CLIENTE -> ClienteRegistrado(
@@ -163,8 +258,20 @@ sealed class EventoPizzeria {
                     contacto = texto(1),
                     direccion = texto(2),
                     correo = texto(3),
-                    comuna = texto(4)
+                    comuna = texto(4),
+                    preferencias = opcional(5, "")
                 )
+
+                TIPO_CLIENTE_ACTUALIZADO -> ClienteActualizado(
+                    correo = texto(0),
+                    nombre = texto(1),
+                    contacto = texto(2),
+                    direccion = texto(3),
+                    comuna = texto(4),
+                    preferencias = texto(5)
+                )
+
+                TIPO_CLIENTE_ELIMINADO -> ClienteEliminado(texto(0))
 
                 TIPO_PEDIDO -> PedidoRegistrado(
                     correoCliente = texto(0),
@@ -177,8 +284,21 @@ sealed class EventoPizzeria {
                     },
                     fechaPedido = texto(4),
                     inicioPromocion = texto(5).ifEmpty { null },
-                    finPromocion = texto(6).ifEmpty { null }
+                    finPromocion = texto(6).ifEmpty { null },
+                    tamano = opcional(7, TAMANO_POR_DEFECTO),
+                    instrucciones = opcional(8, ""),
+                    sinContacto = opcional(9, "false").toBooleanStrictOrNull() ?: false,
+                    franjaHoraria = opcional(10, FRANJA_POR_DEFECTO)
                 )
+
+                TIPO_PREFERENCIAS -> PreferenciasActualizadas(
+                    idPedido = entero(0),
+                    instrucciones = texto(1),
+                    sinContacto = booleano(2),
+                    franjaHoraria = texto(3)
+                )
+
+                TIPO_PEDIDO_ELIMINADO -> PedidoEliminado(entero(0))
 
                 TIPO_LISTO -> PedidoListo(entero(0))
 

@@ -12,6 +12,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import com.example.pizzeriaapp.R
+import com.example.pizzeriaapp.datos.autenticacion.Rol
+import com.example.pizzeriaapp.datos.autenticacion.Sesion
+import com.example.pizzeriaapp.nucleo.ContenedorPizzeria
 import com.example.pizzeriaapp.servicio.SeguimientoPedidosService
 import com.example.pizzeriaapp.ui.componentes.EstructuraPantalla
 import com.example.pizzeriaapp.ui.estado.PizzeriaUiState
@@ -35,6 +38,10 @@ import com.example.pizzeriaapp.viewmodel.BaseViewModel
  * Transiciones (semana 6): al abrir o cerrar cualquier Activity, la nueva
  * pantalla aparece con un Fade In de 500 ms y la anterior se va con un
  * Fade Out de 300 ms (`res/anim/pantalla_entrar.xml` y `pantalla_salir.xml`).
+ *
+ * Sesión (semana 9): si nadie inició sesión, la sesión venció o el rol no
+ * puede ver la pantalla, se vuelve al acceso ([AccesoActivity]). El menú
+ * muestra quién está conectado y la opción "Cerrar sesión".
  */
 abstract class ActividadPizzeria<VM : BaseViewModel> : ComponentActivity() {
 
@@ -51,11 +58,23 @@ abstract class ActividadPizzeria<VM : BaseViewModel> : ComponentActivity() {
     /** ViewModel de la pantalla (comparte el repositorio con las demás). */
     protected abstract val viewModel: VM
 
+    /** Roles que pueden abrir esta pantalla (por defecto, solo el personal). */
+    protected open val rolesPermitidos: Set<Rol> = setOf(Rol.ADMINISTRADOR, Rol.PERSONAL)
+
+    /** `false` oculta el menú de pantallas del personal (portal del cliente). */
+    protected open val muestraMenuPersonal: Boolean = true
+
+    /** Sesión con la que se abrió esta pantalla. */
+    protected var sesion: Sesion? = null
+        private set
+
     override fun onCreate(savedInstanceState: Bundle?) {
 
         super.onCreate(savedInstanceState)
 
         configurarTransiciones()
+
+        if (!comprobarSesion()) return
 
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(
@@ -79,7 +98,10 @@ abstract class ActividadPizzeria<VM : BaseViewModel> : ComponentActivity() {
                     } else {
                         null
                     },
-                    titulo = titulo
+                    titulo = titulo,
+                    usuario = sesion?.nombre,
+                    onCerrarSesion = ::cerrarSesion,
+                    mostrarMenu = muestraMenuPersonal
                 ) {
                     Contenido(estado)
                 }
@@ -90,6 +112,9 @@ abstract class ActividadPizzeria<VM : BaseViewModel> : ComponentActivity() {
     override fun onStart() {
 
         super.onStart()
+
+        // La sesión puede vencer mientras la app está en segundo plano.
+        if (!comprobarSesion()) return
 
         // Con la app en primer plano se puede iniciar el servicio: si hay
         // pedidos en camino (por ejemplo, tras reiniciar el teléfono),
@@ -140,6 +165,34 @@ abstract class ActividadPizzeria<VM : BaseViewModel> : ComponentActivity() {
         super.finish()
 
         aplicarTransicionAntigua()
+    }
+
+    /**
+     * Revisa que haya una sesión vigente con un rol permitido. Si no, abre
+     * el acceso, cierra esta pantalla y devuelve `false`.
+     */
+    private fun comprobarSesion(): Boolean {
+
+        val actual = ContenedorPizzeria.sesionVigente()
+
+        if (actual != null && actual.rol in rolesPermitidos) {
+            sesion = actual
+            return true
+        }
+
+        startActivity(AccesoActivity.intentLimpio(this))
+        finish()
+
+        return false
+    }
+
+    /** Cierra la sesión y vuelve al acceso, cerrando todas las pantallas. */
+    protected fun cerrarSesion() {
+
+        ContenedorPizzeria.cerrarSesion()
+
+        startActivity(AccesoActivity.intentLimpio(this))
+        finish()
     }
 
     /** Acción de la flecha "volver": por defecto cierra la Activity. */

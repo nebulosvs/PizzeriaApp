@@ -6,6 +6,7 @@ import android.content.Intent
 import com.example.pizzeriaapp.MainActivity
 import com.example.pizzeriaapp.actividades.ClientesActivity
 import com.example.pizzeriaapp.actividades.ConfirmacionPedidoActivity
+import com.example.pizzeriaapp.actividades.HistorialActivity
 import com.example.pizzeriaapp.actividades.InventarioActivity
 import com.example.pizzeriaapp.actividades.NuevoPedidoActivity
 import com.example.pizzeriaapp.actividades.PedidosActivity
@@ -40,6 +41,7 @@ object Navegador {
             Pantalla.PEDIDOS -> PedidosActivity::class.java
             Pantalla.INVENTARIO -> InventarioActivity::class.java
             Pantalla.REPARTIDORES -> RepartidoresActivity::class.java
+            Pantalla.HISTORIAL -> HistorialActivity::class.java
         }
     }
 
@@ -56,6 +58,30 @@ object Navegador {
         }
 
         return intent
+    }
+
+    /** Extra: abre el historial filtrado por un pedido. */
+    const val EXTRA_HISTORIAL_PEDIDO = "com.example.pizzeriaapp.extra.HISTORIAL_PEDIDO"
+
+    /** Extra: abre el historial filtrado por un cliente (correo). */
+    const val EXTRA_HISTORIAL_CLIENTE = "com.example.pizzeriaapp.extra.HISTORIAL_CLIENTE"
+
+    /** Menú principal como inicio de una tarea nueva (tras iniciar sesión). */
+    fun intentInicio(context: Context): Intent {
+        return Intent(context, MainActivity::class.java)
+    }
+
+    /** Intent explícito al historial, filtrado por pedido o por cliente. */
+    fun intentHistorial(
+        context: Context,
+        idPedido: Int? = null,
+        correoCliente: String? = null
+    ): Intent {
+
+        return Intent(context, HistorialActivity::class.java).apply {
+            if (idPedido != null) putExtra(EXTRA_HISTORIAL_PEDIDO, idPedido)
+            if (correoCliente != null) putExtra(EXTRA_HISTORIAL_CLIENTE, correoCliente)
+        }
     }
 
     /** Intent explícito a la lista de pedidos, opcionalmente filtrada. */

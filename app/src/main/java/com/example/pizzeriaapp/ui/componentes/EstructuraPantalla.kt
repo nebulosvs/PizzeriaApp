@@ -50,6 +50,9 @@ fun EstructuraPantalla(
     onLimpiarMensajes: () -> Unit,
     onVolver: (() -> Unit)? = null,
     titulo: String = pantalla.titulo,
+    usuario: String? = null,
+    onCerrarSesion: (() -> Unit)? = null,
+    mostrarMenu: Boolean = true,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     contenido: @Composable BoxScope.() -> Unit
 ) {
@@ -84,7 +87,10 @@ fun EstructuraPantalla(
                 navegacionHabilitada = !estado.cargando,
                 onNavegar = onNavegar,
                 onVolver = onVolver,
-                titulo = titulo
+                titulo = titulo,
+                usuario = usuario,
+                onCerrarSesion = onCerrarSesion,
+                mostrarMenu = mostrarMenu
             )
         },
         snackbarHost = {

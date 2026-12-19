@@ -4,7 +4,9 @@ import com.example.pizzeriaapp.datos.borradores.GestorBorradores
 import com.example.pizzeriaapp.datos.modelo.Cliente
 import com.example.pizzeriaapp.datos.modelo.Comuna
 import com.example.pizzeriaapp.datos.modelo.Pedido
+import com.example.pizzeriaapp.datos.modelo.PreferenciasEntrega
 import com.example.pizzeriaapp.datos.modelo.Producto
+import com.example.pizzeriaapp.datos.modelo.TamanoPizza
 import com.example.pizzeriaapp.datos.repositorio.RepositorioPizzeria
 import com.example.pizzeriaapp.datos.utils.ConfiguracionPromocional
 import com.example.pizzeriaapp.nucleo.ContenedorPizzeria
@@ -41,7 +43,8 @@ class RegistroViewModel(
         contacto: String,
         direccion: String,
         correo: String,
-        comuna: Comuna
+        comuna: Comuna,
+        preferencias: String = ""
     ) {
 
         ejecutarOperacion("Registrando cliente...") {
@@ -51,7 +54,8 @@ class RegistroViewModel(
                 contacto = contacto,
                 direccion = direccion,
                 correo = correo,
-                comuna = comuna
+                comuna = comuna,
+                preferencias = preferencias
             )
 
             val existente = repositorio.buscarClientePorCorreo(cliente.correo)
@@ -66,16 +70,65 @@ class RegistroViewModel(
         }
     }
 
+    /**
+     * Actualiza nombre, teléfono, dirección, comuna y preferencias de un
+     * cliente. El correo identifica al cliente y no cambia (semana 9).
+     */
+    fun actualizarCliente(
+        nombre: String,
+        contacto: String,
+        direccion: String,
+        correo: String,
+        comuna: Comuna,
+        preferencias: String
+    ) {
+
+        ejecutarOperacion("Actualizando cliente...") {
+
+            val actualizado = repositorio.actualizarCliente(
+                Cliente(
+                    nombre = nombre,
+                    contacto = contacto,
+                    direccion = direccion,
+                    correo = correo,
+                    comuna = comuna,
+                    preferencias = preferencias
+                )
+            )
+
+            ResultadoOperacion.Exito("Datos de ${actualizado.nombre} actualizados.")
+        }
+    }
+
+    /**
+     * Elimina un cliente. El repositorio lo impide si tiene pedidos en curso;
+     * en ese caso se muestra su mensaje como error.
+     */
+    fun eliminarCliente(correo: String) {
+
+        ejecutarOperacion("Eliminando cliente...") {
+
+            try {
+                repositorio.eliminarCliente(correo)
+                ResultadoOperacion.Exito("Cliente eliminado correctamente.")
+            } catch (e: IllegalStateException) {
+                ResultadoOperacion.Error(e.message ?: "No se puede eliminar el cliente.")
+            }
+        }
+    }
+
     // Pedidos
 
     fun registrarPedido(
         correoCliente: String,
         productos: List<Producto>,
-        cantidades: List<Int>
+        cantidades: List<Int>,
+        tamano: TamanoPizza = TamanoPizza.MEDIANA,
+        preferencias: PreferenciasEntrega = PreferenciasEntrega()
     ) {
 
         ejecutarOperacion("Registrando pedido...") {
-            registrar(crearPedido(correoCliente, productos, cantidades))
+            registrar(crearPedido(correoCliente, productos, cantidades, tamano, preferencias))
         }
     }
 
@@ -84,12 +137,14 @@ class RegistroViewModel(
     fun guardarBorrador(
         correoCliente: String,
         productos: List<Producto>,
-        cantidades: List<Int>
+        cantidades: List<Int>,
+        tamano: TamanoPizza = TamanoPizza.MEDIANA,
+        preferencias: PreferenciasEntrega = PreferenciasEntrega()
     ) {
 
         cambiarBorradores("No fue posible guardar el borrador.") {
 
-            borradores.agregar(crearPedido(correoCliente, productos, cantidades))
+            borradores.agregar(crearPedido(correoCliente, productos, cantidades, tamano, preferencias))
 
             "Borrador guardado correctamente."
         }
@@ -141,7 +196,9 @@ class RegistroViewModel(
                     crearPedido(
                         borrador.pedido.cliente.correo,
                         borrador.pedido.productos,
-                        borrador.pedido.cantidades
+                        borrador.pedido.cantidades,
+                        borrador.pedido.tamano,
+                        borrador.pedido.preferencias
                     )
                 )
 
@@ -178,7 +235,9 @@ class RegistroViewModel(
     private fun crearPedido(
         correoCliente: String,
         productos: List<Producto>,
-        cantidades: List<Int>
+        cantidades: List<Int>,
+        tamano: TamanoPizza = TamanoPizza.MEDIANA,
+        preferencias: PreferenciasEntrega = PreferenciasEntrega()
     ): Pedido {
 
         return repositorio.crearPedido(
@@ -187,7 +246,9 @@ class RegistroViewModel(
             cantidades = cantidades,
             fechaPedido = LocalDate.now(),
             fechaInicioPromocion = ConfiguracionPromocional.fechaInicio,
-            fechaFinPromocion = ConfiguracionPromocional.fechaFin
+            fechaFinPromocion = ConfiguracionPromocional.fechaFin,
+            tamano = tamano,
+            preferencias = preferencias
         )
     }
 

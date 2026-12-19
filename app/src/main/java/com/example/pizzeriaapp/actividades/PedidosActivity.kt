@@ -20,6 +20,8 @@ import com.example.pizzeriaapp.viewmodel.ConsultaViewModel
  * - Puede abrirse filtrada con el extra [Navegador.EXTRA_FILTRO_ESTADO].
  * - "Compartir" y "Correo" usan intents implícitos.
  * - "Nuevo pedido" y "Ver confirmación" usan intents explícitos.
+ * - Semana 9: búsqueda, filtros avanzados, editar la entrega, eliminar y
+ *   ver el historial de cada pedido.
  */
 class PedidosActivity : ActividadPizzeria<ConsultaViewModel>() {
 
@@ -51,6 +53,11 @@ class PedidosActivity : ActividadPizzeria<ConsultaViewModel>() {
             onEnviarCorreo = ::enviarCorreo,
             onVerConfirmacion = { id ->
                 startActivity(Navegador.intentConfirmacion(this@PedidosActivity, id))
+            },
+            onActualizarPreferencias = viewModel::actualizarPreferencias,
+            onEliminar = viewModel::eliminarPedido,
+            onVerHistorial = { id ->
+                startActivity(Navegador.intentHistorial(this@PedidosActivity, idPedido = id))
             }
         )
     }

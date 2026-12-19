@@ -22,6 +22,11 @@ import android.provider.BaseColumns
  *
  * Para leer se necesita el permiso [PERMISO_LECTURA]. Escribir no está
  * permitido: el proveedor es de solo lectura.
+ *
+ * Datos personales (semana 9, retroalimentación semana 8): el proveedor
+ * comparte solo lo necesario para seguir un pedido. El correo, el teléfono
+ * y la dirección del cliente ya no se exponen, y el nombre se entrega
+ * abreviado (por ejemplo "Ana P.").
  */
 object PedidosContract {
 
@@ -66,10 +71,8 @@ object PedidosContract {
     object Columnas {
 
         const val ID = BaseColumns._ID
+        /** Nombre abreviado del cliente: nombre e inicial del apellido. */
         const val CLIENTE = "cliente"
-        const val CORREO = "correo"
-        const val TELEFONO = "telefono"
-        const val DIRECCION = "direccion"
         const val COMUNA = "comuna"
         const val PRODUCTOS = "productos"
         const val CANTIDAD_TOTAL = "cantidad_total"
@@ -86,9 +89,6 @@ object PedidosContract {
         val TODAS = arrayOf(
             ID,
             CLIENTE,
-            CORREO,
-            TELEFONO,
-            DIRECCION,
             COMUNA,
             PRODUCTOS,
             CANTIDAD_TOTAL,
