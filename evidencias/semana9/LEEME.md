@@ -1,10 +1,10 @@
 # Evidencias EFT — Semana 9
 
-## Evidencias previstas de la semana 9
+## Evidencias de la semana 9
 
 Las evidencias de la semana 9 incluyen 14 capturas de pantalla que documentan las funcionalidades implementadas y los resultados de las pruebas automatizadas.
 
-| Archivo previsto | Contenido |
+| Archivo | Contenido |
 |---|---|
 | `01-inicio-sesion.PNG` | Inicio de sesión |
 | `02-credenciales-invalidas.PNG` | Acceso fallido |

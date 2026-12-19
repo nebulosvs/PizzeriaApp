@@ -23,11 +23,11 @@ Los reportes incluidos en la copia de semana 9 registran **400 pruebas aprobadas
 
 La autenticación es local: PBKDF2 con sal protege las contraseñas almacenadas, pero el código de recuperación se entrega en el mismo dispositivo y no acredita identidad por un canal independiente. Las notificaciones son locales, no push remotas. El Content Provider minimiza los datos personales, pero su permiso de lectura no equivale a autorización por cliente.
 
-## Evidencias previstas de la semana 9
+## Evidencias de la semana 9
 
 Las evidencias de la semana 9 incluyen 14 capturas de pantalla que documentan las funcionalidades implementadas y los resultados de las pruebas automatizadas.
 
-| Archivo previsto | Contenido |
+| Archivo | Contenido |
 |---|---|
 | `01-inicio-sesion.PNG` | Inicio de sesión |
 | `02-credenciales-invalidas.PNG` | Acceso fallido |
@@ -871,7 +871,7 @@ Estas decisiones permiten concentrar el desarrollo en la arquitectura modular, l
 
 - Migrar la persistencia en SQLite a Room.
 - Integrar un servicio backend mediante una API REST.
-- Implementar autenticación y perfiles de usuario.
+- Integrar autenticación remota y ampliar la gestión de perfiles.
 - Incorporar administración dinámica del catálogo y reposición de inventario.
 - Ampliar las zonas de reparto.
 
