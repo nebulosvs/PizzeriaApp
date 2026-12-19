@@ -13,7 +13,6 @@ Las secciones 1 a 20 describen la base construida en las semanas 4 a 6, actualiz
 
 La semana 9 agrega inicio de sesión con recuperación de contraseña, CRUD completo de clientes y pedidos (con tamaño y preferencias de entrega), filtros y orden, historial de actividades, notificaciones automáticas y un portal para clientes. También aplica la retroalimentación de la semana 8 (`goAsync()` en el receptor, registro de excepciones al finalizar entregas y menos datos personales en el Content Provider).
 
-El detalle, la tabla de cobertura de la pauta, los pasos para generar el APK, las cuentas de demostración y el guion del video están en [docs/SEMANA9.md](docs/SEMANA9.md).
 
 Cuentas de demostración (ficticias): `admin@pizzeria.example` y `cocina@pizzeria.example`, ambas con la contraseña `Pizzeria2026`.
 
